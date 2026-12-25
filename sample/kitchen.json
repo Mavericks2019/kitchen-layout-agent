@@ -1,0 +1,366 @@
+{
+  "labels": [
+    {
+      "ai_name": "refrigerator",
+      "category_name": "冰箱",
+      "category_type": "refrigerator",
+      "is_chang_width": true,
+      "is_change_depth": true,
+      "is_must_have": true,
+      "num": 1,
+      "baseData": {
+        "categoryType": "refrigerator",
+        "depth": 600,
+        "height": 1900,
+        "maxBack": 20,
+        "maxDepth": 750,
+        "maxFront": 99999,
+        "maxHeight": 1900,
+        "maxLeft": 99999,
+        "maxRight": 99999,
+        "maxWide": 950,
+        "minBack": 20,
+        "minDepth": 600,
+        "minFront": 800,
+        "minHeight": 1500,
+        "minLeft": 20,
+        "minRight": 20,
+        "minWide": 700,
+        "name": "独立双门冰箱",
+        "wide": 900
+      },
+      "otherBaseDatas": [
+        {
+          "categoryType": "refrigerator",
+          "depth": 600,
+          "height": 1900,
+          "maxBack": 20,
+          "maxDepth": 700,
+          "maxFront": 99999,
+          "maxHeight": 1900,
+          "maxLeft": 99999,
+          "maxRight": 99999,
+          "maxWide": 700,
+          "minBack": 20,
+          "minDepth": 500,
+          "minFront": 800,
+          "minHeight": 1400,
+          "minLeft": 20,
+          "minRight": 20,
+          "minWide": 500,
+          "name": "独立单门冰箱",
+          "wide": 600
+        }
+      ]
+    },
+    {
+      "ai_name": "sink_cabinet",
+      "category_name": "水槽",
+      "category_type": "sink_cabinet",
+      "is_chang_width": true,
+      "is_change_depth": true,
+      "is_must_have": true,
+      "num": 1,
+      "baseData": {
+        "categoryType": "sink_cabinet",
+        "depth": 580,
+        "height": 780,
+        "maxBack": 0,
+        "maxDepth": 800,
+        "maxFront": 99999,
+        "maxHeight": 950,
+        "maxLeft": 99999,
+        "maxRight": 99999,
+        "maxWide": 1200,
+        "minBack": 0,
+        "minDepth": 500,
+        "minFront": 800,
+        "minHeight": 700,
+        "minLeft": 0,
+        "minRight": 0,
+        "minWide": 500,
+        "name": "厨房水槽矮柜",
+        "wide": 800
+      },
+      "otherBaseDatas": [
+        {
+          "categoryType": "sink_cabinet",
+          "depth": 580,
+          "height": 800,
+          "maxBack": 0,
+          "maxDepth": 800,
+          "maxFront": 99999,
+          "maxHeight": 950,
+          "maxLeft": 99999,
+          "maxRight": 99999,
+          "maxWide": 1800,
+          "minBack": 0,
+          "minDepth": 500,
+          "minFront": 800,
+          "minHeight": 700,
+          "minLeft": 0,
+          "minRight": 0,
+          "minWide": 880,
+          "name": "左封板转角水槽橱柜",
+          "wide": 1400
+        },
+        {
+          "categoryType": "sink_cabinet",
+          "depth": 580,
+          "height": 800,
+          "maxBack": 0,
+          "maxDepth": 800,
+          "maxFront": 99999,
+          "maxHeight": 950,
+          "maxLeft": 99999,
+          "maxRight": 99999,
+          "maxWide": 1800,
+          "minBack": 0,
+          "minDepth": 500,
+          "minFront": 800,
+          "minHeight": 700,
+          "minLeft": 0,
+          "minRight": 0,
+          "minWide": 880,
+          "name": "右封板转角水槽橱柜",
+          "wide": 1400
+        }
+      ]
+    },
+    {
+      "ai_name": "cooktop_cabinet",
+      "category_name": "灶具柜",
+      "category_type": "cooktop_cabinet",
+      "is_chang_width": true,
+      "is_change_depth": true,
+      "is_must_have": true,
+      "num": 1,
+      "baseData": {
+        "categoryType": "cooktop_cabinet",
+        "depth": 600,
+        "height": 1240,
+        "maxBack": 0,
+        "maxDepth": 600,
+        "maxFront": 99999,
+        "maxHeight": 1340,
+        "maxLeft": 99999,
+        "maxRight": 99999,
+        "maxWide": 1200,
+        "minBack": 0,
+        "minDepth": 500,
+        "minFront": 800,
+        "minHeight": 1140,
+        "minLeft": 0,
+        "minRight": 0,
+        "minWide": 600,
+        "name": "集成灶",
+        "wide": 900
+      },
+      "otherBaseDatas": [
+        {
+          "categoryType": "cooktop_cabinet",
+          "depth": 580,
+          "height": 800,
+          "maxBack": 0,
+          "maxDepth": 800,
+          "maxFront": 99999,
+          "maxHeight": 950,
+          "maxLeft": 99999,
+          "maxRight": 99999,
+          "maxWide": 1800,
+          "minBack": 0,
+          "minDepth": 500,
+          "minFront": 800,
+          "minHeight": 700,
+          "minLeft": 0,
+          "minRight": 0,
+          "minWide": 880,
+          "name": "左封板转角灶具矮柜",
+          "wide": 1400
+        },
+        {
+          "categoryType": "cooktop_cabinet",
+          "depth": 580,
+          "height": 800,
+          "maxBack": 0,
+          "maxDepth": 800,
+          "maxFront": 99999,
+          "maxHeight": 950,
+          "maxLeft": 99999,
+          "maxRight": 99999,
+          "maxWide": 1800,
+          "minBack": 0,
+          "minDepth": 500,
+          "minFront": 800,
+          "minHeight": 700,
+          "minLeft": 0,
+          "minRight": 0,
+          "minWide": 880,
+          "name": "右封板转角灶具矮柜",
+          "wide": 1400
+        }
+      ]
+    },
+    {
+      "category_name": "燃气表",
+      "category_type": "gas_riser"
+    },
+    {
+      "category_name": "烟道",
+      "category_type": "flue_riser_tube"
+    },
+    {
+      "category_name": "排水立管",
+      "category_type": "waste_pipe"
+    },
+    {
+      "category_name": "砌筑包管",
+      "category_type": "masonry_pipe"
+    },
+    {
+      "category_name": "燃气立管",
+      "category_type": "gas_riser_tube"
+    }
+  ],
+  "room_data": {
+    "area": 12.510000228881836,
+    "ceiling_height": 2500,
+    "depth": 4.119999885559082,
+    "ground_contour_points": [
+      {
+        "point": {
+          "x": 11050,
+          "y": 0,
+          "z": -5571
+        },
+        "yinyang_type": 1
+      },
+      {
+        "point": {
+          "x": 8077,
+          "y": 0,
+          "z": -5571
+        },
+        "yinyang_type": 1
+      },
+      {
+        "point": {
+          "x": 8077,
+          "y": 0,
+          "z": -1507
+        },
+        "yinyang_type": 1
+      },
+      {
+        "point": {
+          "x": 11050,
+          "y": 0,
+          "z": -1507
+        },
+        "yinyang_type": 1
+      }
+    ],
+    "room_height": 2700,
+    "wall_finished_surface": 30,
+    "walls": [
+      {
+        "line2d": [
+          {
+            "x": 11050,
+            "y": 0,
+            "z": -5571
+          },
+          {
+            "x": 8077,
+            "y": 0,
+            "z": -5571
+          }
+        ]
+      },
+      {
+        "holes": [
+          {
+            "groundHeight": 0,
+            "height": 2070,
+            "line2d": [
+              {
+                "x": 8077,
+                "y": 0,
+                "z": -5570
+              },
+              {
+                "x": 8077,
+                "y": 0,
+                "z": -4975.4501953125
+              }
+            ],
+            "subType": "Decoration_door",
+            "type": "main_door"
+          }
+        ],
+        "line2d": [
+          {
+            "x": 8077,
+            "y": 0,
+            "z": -5571
+          },
+          {
+            "x": 8077,
+            "y": 0,
+            "z": -1507
+          }
+        ]
+      },
+      {
+        "holes": [
+          {
+            "groundHeight": 975,
+            "height": 1190,
+            "line2d": [
+              {
+                "x": 9072.419921875,
+                "y": 0,
+                "z": -1507
+              },
+              {
+                "x": 9957.8798828125,
+                "y": 0,
+                "z": -1507
+              }
+            ],
+            "subType": "Decoration_window",
+            "type": "window"
+          }
+        ],
+        "line2d": [
+          {
+            "x": 8077,
+            "y": 0,
+            "z": -1507
+          },
+          {
+            "x": 11050,
+            "y": 0,
+            "z": -1507
+          }
+        ]
+      },
+      {
+        "line2d": [
+          {
+            "x": 11050,
+            "y": 0,
+            "z": -1507
+          },
+          {
+            "x": 11050,
+            "y": 0,
+            "z": -5571
+          }
+        ]
+      }
+    ],
+    "width": 3.0299999713897705
+  },
+  "room_type": "Kitchen"
+}

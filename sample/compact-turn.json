@@ -1,0 +1,401 @@
+{
+  "context": {
+    "area_m2": 3.3,
+    "width": 1698.0,
+    "height": 1945.0,
+    "outline": [
+      [
+        1698.0,
+        0.0
+      ],
+      [
+        0.0,
+        0.0
+      ],
+      [
+        0.0,
+        1945.0
+      ],
+      [
+        1698.0,
+        1945.0
+      ]
+    ],
+    "doors": [
+      [
+        [
+          1698.0,
+          1166.3
+        ],
+        [
+          1698.0,
+          575.9
+        ]
+      ]
+    ],
+    "windows": [
+      {
+        "line": [
+          [
+            0.0,
+            1945.0
+          ],
+          [
+            977.4,
+            1945.0
+          ]
+        ],
+        "sill": 975.0
+      }
+    ],
+    "utilities": [],
+    "unlocatedLabels": [
+      "下水管",
+      "包管",
+      "烟道",
+      "燃气立管",
+      "燃气表"
+    ],
+    "sizes": {
+      "fridge": {
+        "width": 900,
+        "depth": 600,
+        "minWidth": 700
+      },
+      "sink": {
+        "width": 800,
+        "depth": 580,
+        "minWidth": 500
+      },
+      "cooktop": {
+        "width": 900,
+        "depth": 600,
+        "minWidth": 600
+      }
+    },
+    "bands": [
+      {
+        "id": "A",
+        "side": "上",
+        "length": 1698.0,
+        "depth": 600,
+        "fromPoint": [
+          0.0,
+          1945.0
+        ],
+        "toPoint": [
+          1698.0,
+          1945.0
+        ],
+        "windowRanges": [
+          [
+            0.0,
+            977.42
+          ]
+        ]
+      },
+      {
+        "id": "B",
+        "side": "右",
+        "length": 778.740234,
+        "depth": 600,
+        "fromPoint": [
+          1698.0,
+          1945.0
+        ],
+        "toPoint": [
+          1698.0,
+          1166.3
+        ],
+        "windowRanges": []
+      },
+      {
+        "id": "C",
+        "side": "右",
+        "length": 575.939941,
+        "depth": 600,
+        "fromPoint": [
+          1698.0,
+          575.9
+        ],
+        "toPoint": [
+          1698.0,
+          0.0
+        ],
+        "windowRanges": []
+      },
+      {
+        "id": "D",
+        "side": "下",
+        "length": 898.0,
+        "depth": 600,
+        "fromPoint": [
+          0.0,
+          0.0
+        ],
+        "toPoint": [
+          898.0,
+          0.0
+        ],
+        "windowRanges": []
+      },
+      {
+        "id": "E",
+        "side": "左",
+        "length": 1945.0,
+        "depth": 600,
+        "fromPoint": [
+          0.0,
+          1945.0
+        ],
+        "toPoint": [
+          0.0,
+          0.0
+        ],
+        "windowRanges": []
+      }
+    ]
+  },
+  "bands": {
+    "plan": {
+      "bands": [
+        {
+          "id": "A",
+          "side": "上",
+          "start": 0,
+          "end": 1698.0,
+          "length": 1698.0,
+          "depth": 600,
+          "polygon": [
+            [
+              8232.0,
+              -6219.0
+            ],
+            [
+              9930.0,
+              -6219.0
+            ],
+            [
+              9930.0,
+              -6819.0
+            ],
+            [
+              8232.0,
+              -6819.0
+            ]
+          ],
+          "normal": [
+            0.0,
+            -1.0
+          ]
+        },
+        {
+          "id": "E",
+          "side": "左",
+          "start": 0,
+          "end": 1945.0,
+          "length": 1945.0,
+          "depth": 600,
+          "polygon": [
+            [
+              8232.0,
+              -6219.0
+            ],
+            [
+              8232.0,
+              -8164.0
+            ],
+            [
+              8832.0,
+              -8164.0
+            ],
+            [
+              8832.0,
+              -6219.0
+            ]
+          ],
+          "normal": [
+            1.0,
+            -0.0
+          ]
+        }
+      ],
+      "items": [],
+      "shape": "L 型",
+      "warnings": []
+    },
+    "summary": "厨房约3.3㎡，宽1698、深1945mm，门在右墙中段，窗在上墙左侧。",
+    "reason": "选上墙与左墙相接的L型台面：上墙窗侧可临窗，左墙形成连续备餐面，并避开右墙门洞；两带在左上角衔接，留出中部通行。",
+    "unchanged": false,
+    "source": "ai",
+    "fridgeMode": "auto",
+    "trace": {
+      "model": "deepseek-flash",
+      "effort": "max",
+      "attempts": [
+        {
+          "requestId": "56e9ee81",
+          "connectionAttempts": 1,
+          "connectSeconds": 0.58,
+          "elapsedSeconds": 13.97,
+          "model": "deepseek-flash",
+          "tokens": 2919,
+          "reasoningTokens": 1607
+        }
+      ],
+      "seconds": 14.0
+    }
+  },
+  "feedback": "保持当前布置带，优先按原有尺寸放置水槽和灶台。空间紧张时可不放冰箱，确保留出操作空间。",
+  "result": {
+    "plan": {
+      "bands": [
+        {
+          "id": "A",
+          "side": "上",
+          "start": 0,
+          "end": 1698.0,
+          "length": 1698.0,
+          "depth": 600,
+          "polygon": [
+            [
+              8232.0,
+              -6219.0
+            ],
+            [
+              9930.0,
+              -6219.0
+            ],
+            [
+              9930.0,
+              -6819.0
+            ],
+            [
+              8232.0,
+              -6819.0
+            ]
+          ],
+          "normal": [
+            0.0,
+            -1.0
+          ]
+        },
+        {
+          "id": "E",
+          "side": "左",
+          "start": 0,
+          "end": 1945.0,
+          "length": 1945.0,
+          "depth": 600,
+          "polygon": [
+            [
+              8232.0,
+              -6219.0
+            ],
+            [
+              8232.0,
+              -8164.0
+            ],
+            [
+              8832.0,
+              -8164.0
+            ],
+            [
+              8832.0,
+              -6219.0
+            ]
+          ],
+          "normal": [
+            1.0,
+            -0.0
+          ]
+        }
+      ],
+      "items": [
+        {
+          "type": "sink",
+          "name": "水槽",
+          "depth": 580,
+          "polygon": [
+            [
+              8832.0,
+              -6219.0
+            ],
+            [
+              9632.0,
+              -6219.0
+            ],
+            [
+              9632.0,
+              -6799.0
+            ],
+            [
+              8832.0,
+              -6799.0
+            ]
+          ],
+          "normal": [
+            0.0,
+            -1.0
+          ],
+          "band": "A",
+          "offset": 600,
+          "width": 800
+        },
+        {
+          "type": "cooktop",
+          "name": "灶台",
+          "depth": 600,
+          "polygon": [
+            [
+              8232.0,
+              -7219.0
+            ],
+            [
+              8232.0,
+              -8119.0
+            ],
+            [
+              8832.0,
+              -8119.0
+            ],
+            [
+              8832.0,
+              -7219.0
+            ]
+          ],
+          "normal": [
+            1.0,
+            -0.0
+          ],
+          "band": "E",
+          "offset": 1000,
+          "width": 900
+        }
+      ],
+      "shape": "L 型",
+      "warnings": []
+    },
+    "summary": "厨房约3.3㎡，宽1698、深1945mm，门在右墙中段，窗在上墙左侧。",
+    "reason": "保持上墙与左墙的L型布置带，水槽靠上墙窗侧，灶台放左墙下段，省去冰箱以留足操作和通行空间。",
+    "unchanged": false,
+    "source": "ai",
+    "fridgeMode": "auto",
+    "trace": {
+      "model": "deepseek-flash",
+      "effort": "max",
+      "attempts": [
+        {
+          "requestId": "1b02fe3b",
+          "connectionAttempts": 1,
+          "connectSeconds": 0.0,
+          "elapsedSeconds": 14.27,
+          "model": "deepseek-flash",
+          "tokens": 3853,
+          "reasoningTokens": 1998
+        }
+      ],
+      "seconds": 14.3
+    }
+  }
+}

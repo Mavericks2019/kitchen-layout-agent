@@ -1,0 +1,35 @@
+{
+  "data": {
+    "room_configs": [
+      {
+        "room_type": "Kitchen",
+        "room_data": {
+          "area": 14.6899995803833,
+          "ceiling_height": 2500,
+          "depth": 5.449999809265137,
+          "room_height": 2700,
+          "width": 2.9200000762939453,
+          "ground_contour_points": [
+            {"point":{"x":15653,"y":0,"z":-7800},"yinyang_type":1},
+            {"point":{"x":12792,"y":0,"z":-7800},"yinyang_type":1},
+            {"point":{"x":12792,"y":0,"z":-5207},"yinyang_type":1},
+            {"point":{"x":13230,"y":0,"z":-5207},"yinyang_type":2},
+            {"point":{"x":13230,"y":0,"z":-2411},"yinyang_type":1},
+            {"point":{"x":15653,"y":0,"z":-2411},"yinyang_type":1}
+          ],
+          "walls": [
+            {"line2d":[{"x":15653,"y":0,"z":-7800},{"x":12792,"y":0,"z":-7800}],"points":[{"x":15653,"y":0,"z":-7800},{"x":12792,"y":0,"z":-7800},{"x":12792,"y":2700,"z":-7800},{"x":15653,"y":2700,"z":-7800}],"holes":[]},
+            {"line2d":[{"x":12792,"y":0,"z":-7800},{"x":12792,"y":0,"z":-5207}],"points":[{"x":12792,"y":0,"z":-7800},{"x":12792,"y":0,"z":-5207},{"x":12792,"y":2700,"z":-5207},{"x":12792,"y":2700,"z":-7800}],"holes":[{"type":"main_door","subType":"Decoration_door","groundHeight":0,"height":2070,"line2d":[{"x":12792,"y":0,"z":-6169.68994140625},{"x":12792,"y":0,"z":-5207}],"points":[{"x":12792,"y":2070,"z":-5207},{"x":12792,"y":2070,"z":-6169.68994140625},{"x":12792,"y":0,"z":-6169.68994140625},{"x":12792,"y":0,"z":-5207}]}]},
+            {"line2d":[{"x":12792,"y":0,"z":-5207},{"x":13230,"y":0,"z":-5207}],"points":[{"x":12792,"y":0,"z":-5207},{"x":13230,"y":0,"z":-5207},{"x":13230,"y":2700,"z":-5207},{"x":12792,"y":2700,"z":-5207}],"holes":[]},
+            {"line2d":[{"x":13230,"y":0,"z":-5207},{"x":13230,"y":0,"z":-2411}],"points":[{"x":13230,"y":0,"z":-5207},{"x":13230,"y":0,"z":-2411},{"x":13230,"y":2700,"z":-2411},{"x":13230,"y":2700,"z":-5207}],"holes":[]},
+            {"line2d":[{"x":13230,"y":0,"z":-2411},{"x":15653,"y":0,"z":-2411}],"points":[{"x":13230,"y":0,"z":-2411},{"x":15653,"y":0,"z":-2411},{"x":15653,"y":2700,"z":-2411},{"x":13230,"y":2700,"z":-2411}],"holes":[{"type":"window","subType":"Decoration_window","groundHeight":975,"height":1190,"line2d":[{"x":13888.1298828125,"y":0,"z":-2411},{"x":15165.3095703125,"y":0,"z":-2411}],"points":[{"x":15165.3095703125,"y":2170,"z":-2411},{"x":13888.1298828125,"y":2170,"z":-2411},{"x":13888.1298828125,"y":980,"z":-2411},{"x":15165.3095703125,"y":980,"z":-2411}]}]},
+            {"line2d":[{"x":15653,"y":0,"z":-2411},{"x":15653,"y":0,"z":-7800}],"points":[{"x":15653,"y":0,"z":-2411},{"x":15653,"y":0,"z":-7800},{"x":15653,"y":2700,"z":-7800},{"x":15653,"y":2700,"z":-2411}],"holes":[]}
+          ]
+        },
+        "labels": [
+          {"category_type":"range_hood","num":1,"is_must_have":true,"is_chang_width":true,"is_change_depth":true,"baseData":{"wide":800,"depth":450,"height":900,"minWide":700,"minWideComfortable":800,"minDepth":450,"minDepthComfortable":450,"minHeight":700,"minHeightComfortable":700,"minFront":800,"minFrontComfortable":800,"minBack":0,"minBackComfortable":0,"minLeft":0,"minLeftComfortable":0,"minRight":0,"minRightComfortable":0,"maxWide":1200,"maxWideComfortable":900,"maxDepth":450,"maxDepthComfortable":450,"maxHeight":1000,"maxHeightComfortable":900,"maxFront":99999,"maxFrontComfortable":99999,"maxBack":0,"maxBackComfortable":0,"maxLeft":99999,"maxLeftComfortable":99999,"maxRight":99999,"maxRightComfortable":99999}}
+        ]
+      }
+    ]
+  }
+}

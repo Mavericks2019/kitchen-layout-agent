@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#f7f9f8">
+  <title>方寸厨房 · 智能布局工作台</title>
+  <link rel="icon" href="/logo.svg">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+<header>
+  <div class="brand"><img src="/logo.svg" alt="">方寸厨房</div>
+  <span class="sep"></span>
+  <button id="switch" data-control class="project" title="切换样例户型"><i data-i="folder"></i><span id="name">选择厨房</span><i data-i="down"></i></button>
+  <select id="roomIndex" aria-label="厨房编号" hidden></select>
+  <div class="spacer"></div>
+  <input type="file" id="file" accept=".json,application/json" hidden>
+  <button id="import" class="plain" data-control title="导入户型 JSON"><i data-i="upload"></i><span>导入户型</span></button>
+  <div class="drop">
+    <button id="export" class="solid" title="导出方案" disabled><i data-i="download"></i><span>导出方案</span><i data-i="down"></i></button>
+    <div id="exports" class="menu" hidden>
+      <button id="json"><i data-i="code"></i>方案数据 JSON</button>
+      <button id="svg"><i data-i="image"></i>矢量图纸 SVG</button>
+      <button id="png"><i data-i="image"></i>高清图纸 PNG</button>
+    </div>
+  </div>
+</header>
+<main>
+  <section id="canvas" aria-label="厨房布局画布">
+    <div class="toolbar">
+      <div class="group">
+        <button id="undo" class="square" aria-label="撤销" title="撤销 (Ctrl+Z)" disabled><i data-i="undo"></i></button>
+        <button id="redo" class="square" aria-label="重做" title="重做 (Ctrl+Y)" disabled><i data-i="redo"></i></button>
+      </div>
+      <div class="group modes">
+        <button id="flat" class="active" aria-pressed="true"><i data-i="plan"></i>平面图</button>
+        <button id="iso" aria-pressed="false"><i data-i="cube"></i>轴测图</button>
+      </div>
+      <div class="drop">
+        <button id="layers" class="group layerbtn" title="图层设置"><i data-i="layers"></i><span>图层</span><i data-i="down"></i></button>
+        <div id="layerMenu" class="menu" hidden>
+          <label><input id="dims" type="checkbox" checked>尺寸标注</label>
+          <label><input id="candidates" type="checkbox" checked>未选布置带</label>
+          <label><input id="labels" type="checkbox" checked>区域标记</label>
+          <label><input id="clearance" type="checkbox">门前预留区</label>
+        </div>
+      </div>
+    </div>
+    <div id="drawing" aria-label="厨房平面图"></div>
+    <div id="loading" role="status">正在读取厨房户型…</div>
+    <div id="hover" hidden></div>
+    <div class="canvas-bottom">
+      <div class="legend"><span><b></b>已选布置带</span><span><b></b>候选布置带</span><span><b></b>窗户</span></div>
+      <div class="group zoom">
+        <button id="minus" class="square" aria-label="缩小"><i data-i="minus"></i></button>
+        <button id="zoom" title="还原比例">100%</button>
+        <button id="plus" class="square" aria-label="放大"><i data-i="plus"></i></button>
+        <span class="sep"></span>
+        <button id="fit" class="square" aria-label="适应画布" title="适应画布"><i data-i="fit"></i></button>
+      </div>
+    </div>
+  </section>
+  <aside>
+    <div class="assistant">
+      <div class="star"><i data-i="star"></i></div><h1>布局助手</h1>
+      <button id="model" title="查看模型与本轮调用信息"><b></b><span>DeepSeek Flash · Max</span></button>
+      <div class="spacer"></div>
+      <button class="square" id="history" aria-label="版本记录" title="版本记录"><i data-i="history"></i></button>
+    </div>
+    <div class="steps">
+      <button id="step1" class="selected" data-control><b>1</b>选择布置带</button>
+      <i data-i="arrow"></i>
+      <button id="step2" data-control><b>2</b>摆放设备</button>
+    </div>
+    <div id="fridgeSetting" hidden>
+      <span title="净面积小于 5 m² 的厨房可以省略冰箱"><i data-i="fridge"></i>冰箱</span>
+      <div role="group" aria-label="小厨房冰箱设置">
+        <button data-fridge="auto" data-control title="优先保留水槽和灶台尺寸，空间紧张时可省略冰箱">自动</button>
+        <button data-fridge="omit" data-control title="只布置水槽和灶台">不放</button>
+        <button data-fridge="required" data-control title="要求同时摆下三件设备">必放</button>
+      </div>
+    </div>
+    <div id="scroll">
+      <section id="overview">
+        <div class="section-title">户型概览<button id="info" title="查看输入详情"><i data-i="info"></i></button></div>
+        <div id="metrics"></div>
+        <p id="summary"></p>
+      </section>
+      <div id="reply" aria-live="polite"></div>
+      <div id="choices"></div>
+      <div id="warnings"></div>
+      <div id="actions">
+        <button id="next" class="solid" data-control></button>
+        <button id="local" class="link" data-control hidden>使用本地规则试放</button>
+      </div>
+    </div>
+    <div class="feedback">
+      <div id="status" role="status" hidden></div>
+      <div id="suggest"></div>
+      <form id="form">
+        <textarea rows="2" maxlength="1600" id="prompt" aria-label="布局反馈" placeholder="说说你想怎么调整布局…" spellcheck="false"></textarea>
+        <div>
+          <label class="route" title="选择下一轮 DeepSeek 的连接方式">
+            <select id="provider" data-control aria-label="DeepSeek 连接方式">
+              <option value="official">官方直连</option>
+              <option value="relay">中转站</option>
+            </select>
+          </label>
+          <small>Enter 发送 · Shift + Enter 换行</small>
+          <button type="submit" class="solid square" id="send" disabled aria-label="发送给 DeepSeek"><i data-i="up"></i></button>
+        </div>
+      </form>
+    </div>
+  </aside>
+</main>
+<dialog id="modal">
+  <div class="modal-top"><h2></h2><button id="close" class="square" aria-label="关闭"><i data-i="x"></i></button></div>
+  <div id="body"></div>
+</dialog>
+<div id="toast" hidden role="alert"></div>
+</body>
+</html>

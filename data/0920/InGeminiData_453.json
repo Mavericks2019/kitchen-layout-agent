@@ -1,0 +1,43 @@
+{
+  "data": {
+    "room_configs": [
+      {
+        "room_type": "Kitchen",
+        "room_data": {
+          "area": 8.460000038146973,
+          "ceiling_height": 2500,
+          "depth": 3.9600000381469727,
+          "room_height": 2700,
+          "width": 2.140000104904175,
+          "ground_contour_points": [
+            {"point":{"x":3916.15185546875,"y":0,"z":7970.25634765625},"yinyang_type":1},
+            {"point":{"x":3916.152099609375,"y":0,"z":4023.675537109375},"yinyang_type":1},
+            {"point":{"x":1789.1943359375,"y":0,"z":4023.675537109375},"yinyang_type":1},
+            {"point":{"x":1789.194580078125,"y":0,"z":7970.25634765625},"yinyang_type":1}
+          ],
+          "walls": [
+            {"line2d":[{"x":3916.15185546875,"y":0,"z":7970.25634765625},{"x":3916.152099609375,"y":0,"z":4023.675537109375}],"points":[{"x":3916.15185546875,"y":0,"z":7970.25634765625},{"x":3916.152099609375,"y":0,"z":4023.675537109375},{"x":3916.152099609375,"y":2700,"z":4023.675537109375},{"x":3916.15185546875,"y":2700,"z":7970.25634765625}],"holes":[]},
+            {"line2d":[{"x":3916.152099609375,"y":0,"z":4023.675537109375},{"x":1789.1943359375,"y":0,"z":4023.675537109375}],"points":[{"x":3916.152099609375,"y":0,"z":4023.675537109375},{"x":1789.1943359375,"y":0,"z":4023.675537109375},{"x":1789.1943359375,"y":2700,"z":4023.675537109375},{"x":3916.152099609375,"y":2700,"z":4023.675537109375}],"holes":[]},
+            {"line2d":[{"x":1789.1943359375,"y":0,"z":4023.675537109375},{"x":1789.194580078125,"y":0,"z":7970.25634765625}],"points":[{"x":1789.1943359375,"y":0,"z":4023.675537109375},{"x":1789.194580078125,"y":0,"z":7970.25634765625},{"x":1789.194580078125,"y":2700,"z":7970.25634765625},{"x":1789.1943359375,"y":2700,"z":4023.675537109375}],"holes":[{"type":"main_door","subType":"Decoration_door","groundHeight":0,"height":2100,"line2d":[{"x":1789.1943359375,"y":0,"z":4952.64990234375},{"x":1789.1944580078125,"y":0,"z":6859.91015625}],"points":[{"x":1789.194580078125,"y":5,"z":4952.64990234375},{"x":1789.1943359375,"y":5,"z":6859.91015625},{"x":1789.1943359375,"y":2095,"z":6859.91015625},{"x":1789.1943359375,"y":2095,"z":4952.64990234375}]}]},
+            {"line2d":[{"x":1789.194580078125,"y":0,"z":7970.25634765625},{"x":3916.15185546875,"y":0,"z":7970.25634765625}],"points":[{"x":1789.194580078125,"y":0,"z":7970.25634765625},{"x":3916.15185546875,"y":0,"z":7970.25634765625},{"x":3916.15185546875,"y":2700,"z":7970.25634765625},{"x":1789.194580078125,"y":2700,"z":7970.25634765625}],"holes":[{"type":"window","subType":"Decoration_window","groundHeight":950,"height":1250,"line2d":[{"x":2284.389892578125,"y":0,"z":7970.25634765625},{"x":3104.18994140625,"y":0,"z":7970.25634765625}],"points":[{"x":3104.18994140625,"y":955,"z":7970.25634765625},{"x":2284.389892578125,"y":955,"z":7970.25634765625},{"x":2284.389892578125,"y":2195,"z":7970.25634765625},{"x":3104.18994140625,"y":2195,"z":7970.25634765625}]}]}
+          ]
+        },
+        "labels": [
+          {"category_type":"refrigerator","num":1,"is_must_have":true,"is_chang_width":true,"is_change_depth":true,"baseData":{"wide":900,"depth":700,"height":1800,"front":700,"back":20,"left":20,"right":20,"minWide":800,"minDepth":600,"minHeight":1600,"maxWide":1200,"maxDepth":800,"maxHeight":1900},"otherBaseDatas":[{"wide":577,"depth":630,"height":1800,"front":700,"back":20,"left":20,"right":20,"minWide":550,"minDepth":500,"minHeight":1400,"maxWide":900,"maxDepth":800,"maxHeight":1900}]},
+          {"category_type":"waste_pipe","num":1,"is_must_have":true,"is_chang_width":true,"is_change_depth":true,"baseData":{"wide":110,"depth":110,"height":2800,"front":0,"back":0,"left":0,"right":0,"minWide":110,"minDepth":50,"minHeight":2000,"maxWide":110,"maxDepth":160,"maxHeight":5000}},
+          {"category_type":"sink_cabinet","num":1,"is_must_have":true,"is_chang_width":true,"is_change_depth":true,"baseData":{"wide":800,"depth":600,"height":900,"front":50,"back":50,"left":50,"right":50,"minWide":700,"minDepth":500,"minHeight":500,"maxWide":1200,"maxDepth":1000,"maxHeight":1200},"otherBaseDatas":[{"wide":1400,"depth":600,"height":800,"front":0,"back":0,"left":0,"right":0,"minWide":1200,"minDepth":500,"minHeight":700,"maxWide":1800,"maxDepth":800,"maxHeight":1400},{"wide":1400,"depth":600,"height":800,"front":0,"back":0,"left":0,"right":0,"minWide":1200,"minDepth":500,"minHeight":700,"maxWide":2200,"maxDepth":800,"maxHeight":1400}]},
+          {"category_type":"dishwasher_cabinet","num":1,"is_must_have":true,"is_chang_width":true,"is_change_depth":true,"baseData":{"wide":600,"depth":600,"height":800,"front":0,"back":0,"left":0,"right":0,"minWide":550,"minDepth":550,"minHeight":700,"maxWide":1200,"maxDepth":800,"maxHeight":1400}},
+          {"category_type":"corner_base_cabinet","num":1,"is_must_have":true,"is_chang_width":true,"is_change_depth":true,"baseData":{"wide":1000,"depth":600,"height":800,"front":0,"back":0,"left":0,"right":0,"minWide":900,"minDepth":300,"minHeight":600,"maxWide":1800,"maxDepth":800,"maxHeight":1400}},
+          {"category_type":"cooktop_cabinet","num":1,"is_must_have":true,"is_chang_width":true,"is_change_depth":true,"baseData":{"wide":900,"depth":600,"height":1240,"front":0,"back":0,"left":0,"right":0,"minWide":900,"minDepth":600,"minHeight":1240,"maxWide":900,"maxDepth":600,"maxHeight":1240},"otherBaseDatas":[{"wide":1400,"depth":600,"height":800,"front":0,"back":0,"left":0,"right":0,"minWide":1200,"minDepth":500,"minHeight":700,"maxWide":1800,"maxDepth":800,"maxHeight":900},{"wide":1400,"depth":600,"height":800,"front":50,"back":100,"left":150,"right":150,"minWide":1200,"minDepth":500,"minHeight":700,"maxWide":1800,"maxDepth":800,"maxHeight":900}]},
+          {"category_type":"corner_wall_cabinet","num":1,"is_must_have":true,"is_chang_width":true,"is_change_depth":true,"baseData":{"wide":0,"depth":0,"height":0,"front":0,"back":0,"left":0,"right":0,"minWide":0,"minDepth":0,"minHeight":0,"maxWide":0,"maxDepth":0,"maxHeight":0}},
+          {"category_type":"kitchen_base_cabinet","num":1,"is_must_have":true,"is_chang_width":true,"is_change_depth":true,"baseData":{"wide":900,"depth":600,"height":900,"front":0,"back":0,"left":0,"right":0,"minWide":200,"minDepth":100,"minHeight":300,"maxWide":1200,"maxDepth":900,"maxHeight":1200}},
+          {"category_type":"countertop","num":1,"is_must_have":true,"is_chang_width":true,"is_change_depth":true,"baseData":{"wide":2400,"depth":600,"height":60,"front":0,"back":0,"left":0,"right":0,"minWide":600,"minDepth":550,"minHeight":10,"maxWide":3600,"maxDepth":750,"maxHeight":200}},
+          {"category_type":"flue_riser_tube","num":1,"is_must_have":true,"is_chang_width":true,"is_change_depth":true,"baseData":{"wide":400,"depth":400,"height":2800,"front":0,"back":0,"left":0,"right":0,"minWide":200,"minDepth":200,"minHeight":2800,"maxWide":800,"maxDepth":1000,"maxHeight":10000}},
+          {"category_type":"gas_riser_tube","num":1,"is_must_have":true,"is_chang_width":true,"is_change_depth":true,"baseData":{"wide":20,"depth":20,"height":1400,"front":0,"back":0,"left":0,"right":0,"minWide":20,"minDepth":15,"minHeight":100,"maxWide":20,"maxDepth":50,"maxHeight":2200}},
+          {"category_type":"gas_riser","num":1,"is_must_have":true,"is_chang_width":true,"is_change_depth":true,"baseData":{"wide":300,"depth":168,"height":220,"front":0,"back":0,"left":0,"right":0,"minWide":300,"minDepth":100,"minHeight":100,"maxWide":600,"maxDepth":400,"maxHeight":300}},
+          {"category_type":"kitchen_wall_cabinet","num":1,"is_must_have":true,"is_chang_width":true,"is_change_depth":true,"baseData":{"wide":900,"depth":350,"height":1000,"front":0,"back":0,"left":0,"right":0,"minWide":200,"minDepth":100,"minHeight":300,"maxWide":1200,"maxDepth":700,"maxHeight":1200}}
+        ]
+      }
+    ]
+  }
+}

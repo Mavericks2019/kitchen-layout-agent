@@ -1,0 +1,190 @@
+"""Single-user local HTTP application. Run with python server.py."""
+import json
+import os
+import secrets
+import threading
+import webbrowser
+from collections import OrderedDict
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlsplit
+
+from shapely.errors import ShapelyError
+
+import agent
+import catalog
+import geometry
+import planner
+
+
+PORT = int(os.environ.get("PORT", "3177"))
+PUBLIC = agent.ROOT / "public"
+FILES = {"index.html": "text/html", "style.css": "text/css", "app.js": "text/javascript",
+         "drawing.js": "text/javascript", "logo.svg": "image/svg+xml"}
+rooms = OrderedDict()
+lock = threading.Lock()
+active = threading.BoundedSemaphore(2)
+
+
+def first_turn(room, sample_id):
+    cache = agent.ROOT / "sample" / "first-turn.json"
+    if sample_id == "demo" and cache.is_file():
+        saved = json.loads(cache.read_text("utf-8"))
+        result = saved["result"]
+        if saved["context"] == agent.model_room(room) and result["trace"]["model"] == agent.MODEL:
+            action = agent.decision(result["plan"])
+            result["plan"] = planner.make_plan(room, action["bands"])
+            result["source"] = "example"
+            return result
+    try:
+        plan = planner.preview(room)
+    except ValueError:
+        plan = None
+    summary = (f"厨房净面积 {room['area']:.2f} m²，{len(room['doors'])} 处出入口，"
+               f"{len(room['windows'])} 扇窗。共找到 {len(room['bands'])} 条候选布置带。")
+    reason = ("已按几何规则预选布置带。可请 DeepSeek 重新选带，也可以点选图中墙段。"
+              if plan else "未找到可用的布置带，请检查房间轮廓和可用墙面。")
+    return dict(plan=plan, summary=summary, reason=reason, source="preview")
+
+
+def compact_example(room):
+    """Offer a replay of the two validated Flash turns only for the matching kitchen."""
+    cache = agent.ROOT / "sample" / "compact-turn.json"
+    if not cache.is_file():
+        return []
+    saved = json.loads(cache.read_text("utf-8"))
+    if saved["context"] != agent.model_room(room):
+        return []
+    turns = []
+    for name, feedback in [("bands", agent.FIRST), ("result", saved["feedback"])]:
+        turn = saved[name]
+        if turn["trace"]["model"] != agent.MODEL:
+            return []
+        action = agent.decision(turn["plan"])
+        turn["plan"] = planner.make_plan(room, action["bands"], action["placements"])
+        turn.update(user=feedback, source="example")
+        turns.append(turn)
+    return turns
+
+
+def load_room(data):
+    sample_id = data.get("sample") if "raw" not in data else None
+    raw = catalog.load_sample(sample_id) if "raw" not in data else data["raw"]
+    if not isinstance(raw, dict):
+        raise ValueError("请选择 InGeminiData 或含 room_data 的 JSON 对象。")
+    room = geometry.parse_room(raw, data.get("index", 0))
+    example = compact_example(room) if sample_id and data.get("example") is True else []
+    result = example[0] if example else first_turn(room, sample_id)
+    token = secrets.token_urlsafe(16)
+    with lock:
+        rooms[token] = room
+        while len(rooms) > 100:
+            rooms.popitem(last=False)
+    return dict(token=token, room=room, result=result, example=example,
+                smallKitchen=planner.is_small_kitchen(room))
+
+
+def dispatch(route, data):
+    if route == "/api/room":
+        return load_room(data)
+    token = data.get("token")
+    with lock:
+        if not isinstance(token, str) or token not in rooms:
+            raise ValueError("服务已重启或户型已过期，请重新载入户型。")
+        rooms.move_to_end(token)
+        room = rooms[token]
+    selection = data.get("bands")
+    fridge_mode = data.get("fridgeMode", "auto")
+    if route == "/api/plan":
+        if data.get("localItems") is True:
+            plan = planner.local_items(room, selection, fridge_mode=fridge_mode)
+        else:
+            plan = planner.make_plan(room, selection, fridge_mode=fridge_mode)
+        return dict(plan=plan)
+    # Reconstruct the previous choice independently. The user may have just switched modes.
+    current = planner.make_plan(room, selection, data.get("placements")) if selection else None
+    if not active.acquire(blocking=False):
+        raise agent.AgentError("已有两个请求处理中，请稍候再试。")
+    try:
+        return agent.run_turn(room, data.get("stage"), data.get("feedback"), current, data.get("history"),
+                              fridge_mode=fridge_mode, provider=data.get("provider", agent.DEFAULT_PROVIDER))
+    finally:
+        active.release()
+
+
+class Handler(BaseHTTPRequestHandler):
+    def _send(self, status, content, mime="application/json"):
+        if mime == "application/json":
+            content = agent.compact(content).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", mime + "; charset=utf-8")
+        self.send_header("Content-Length", str(len(content)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'")
+        self.end_headers()
+        self.wfile.write(content)
+
+    def _local(self):
+        addr = self.headers.get("Host", "")
+        hosts = {f"localhost:{self.server.server_port}", f"127.0.0.1:{self.server.server_port}"}
+        return addr in hosts and self.headers.get("Origin", "http://" + addr) == "http://" + addr
+
+    def do_GET(self):
+        if not self._local():
+            return self._send(403, {"error": "仅限本机访问"})
+        path = urlsplit(self.path).path
+        if path == "/api/catalog":
+            providers = agent.provider_status()
+            return self._send(200, dict(samples=catalog.samples(), model=agent.MODEL,
+                                        effort="max", providers=providers, defaultProvider=agent.DEFAULT_PROVIDER,
+                                        configured=any(providers.values())))
+        filename = "index.html" if path == "/" else path[1:]
+        if filename in FILES:
+            return self._send(200, (PUBLIC / filename).read_bytes(), FILES[filename])
+        self._send(404, {"error": "资源不存在"})
+
+    def do_POST(self):
+        if not self._local() or self.headers.get_content_type() != "application/json":
+            return self._send(403, {"error": "请从本地页面提交 JSON 请求。"})
+        if self.path not in ("/api/room", "/api/plan", "/api/agent"):
+            return self._send(404, {"error": "接口不存在"})
+        try:
+            size = int(self.headers.get("Content-Length", "0"))
+            if not 0 < size <= 16 * 1024 * 1024:
+                return self._send(413, {"error": "输入内容为空或超过 16 MB。"})
+            body = json.loads(self.rfile.read(size))
+            if not isinstance(body, dict):
+                raise ValueError("请求格式不正确")
+            result = dispatch(self.path, body)
+            self._send(200, result)
+        except agent.AgentError as exc:
+            self._send(502, {"error": str(exc)})
+        except (json.JSONDecodeError, UnicodeError, RecursionError):
+            self._send(400, {"error": "无法解析 JSON，请检查输入格式或编码。"})
+        except ValueError as exc:
+            self._send(400, {"error": str(exc)[:380]})
+        except (TypeError, KeyError, AttributeError, OverflowError, IndexError, ShapelyError):
+            self._send(400, {"error": "输入的厨房轮廓、设备或门窗数据无效。"})
+        except (ConnectionError, TimeoutError):
+            return
+        except Exception as exc:
+            print("Request failed:", type(exc).__name__, flush=True)
+            self._send(500, {"error": "布局处理失败，原方案已保留。"})
+
+
+def serve(open_browser=False):
+    url = f"http://127.0.0.1:{PORT}/"
+    with ThreadingHTTPServer(("127.0.0.1", PORT), Handler) as server:
+        print(f"Kitchen Layout Agent  {url}  {agent.MODEL} / max", flush=True)
+        if open_browser:
+            webbrowser.open(url)
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass
+
+
+if __name__ == "__main__":
+    import sys
+    serve("--open" in sys.argv)
