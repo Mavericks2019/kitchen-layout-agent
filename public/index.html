@@ -28,6 +28,7 @@
   </div>
 </header>
 <main>
+  <div id="workspace">
   <section id="canvas" aria-label="厨房布局画布">
     <div class="toolbar">
       <div class="group">
@@ -45,6 +46,7 @@
           <label><input id="candidates" type="checkbox" checked>未选布置带</label>
           <label><input id="labels" type="checkbox" checked>区域标记</label>
           <label><input id="clearance" type="checkbox">门前预留区</label>
+          <label><input id="services" type="checkbox" checked>管线与排水示意</label>
         </div>
       </div>
     </div>
@@ -62,10 +64,21 @@
       </div>
     </div>
   </section>
+  <section id="variants" aria-label="布置带方案" hidden>
+    <div class="variant-head">
+      <h2>布置带方案</h2><span id="variantCount"></span>
+      <span class="spacer"></span>
+      <button id="generate" data-control title="根据输入框中的需求生成多套布置带方案">
+        <i data-i="star"></i><span>重新生成</span>
+      </button>
+    </div>
+    <div id="variantList" role="group" aria-label="切换布置带方案"></div>
+  </section>
+  </div>
   <aside>
     <div class="assistant">
       <div class="star"><i data-i="star"></i></div><h1>布局助手</h1>
-      <button id="model" title="查看模型与本轮调用信息"><b></b><span>DeepSeek Flash · Max</span></button>
+      <button id="model" title="查看模型与本轮调用信息"><b></b><span>模型信息</span></button>
       <div class="spacer"></div>
       <button class="square" id="history" aria-label="版本记录" title="版本记录"><i data-i="history"></i></button>
     </div>
@@ -73,6 +86,8 @@
       <button id="step1" class="selected" data-control><b>1</b>选择布置带</button>
       <i data-i="arrow"></i>
       <button id="step2" data-control><b>2</b>摆放设备</button>
+      <i data-i="arrow"></i>
+      <button id="step3" data-control disabled><b>3</b>布置管线</button>
     </div>
     <div id="fridgeSetting" hidden>
       <span title="净面积小于 5 m² 的厨房可以省略冰箱"><i data-i="fridge"></i>冰箱</span>
@@ -90,11 +105,12 @@
       </section>
       <div id="reply" aria-live="polite"></div>
       <div id="choices"></div>
+      <div id="serviceNote" hidden></div>
       <div id="warnings"></div>
-      <div id="actions">
-        <button id="next" class="solid" data-control></button>
-        <button id="local" class="link" data-control hidden>使用本地规则试放</button>
-      </div>
+    </div>
+    <div id="actions">
+      <button id="rearrange" class="plain" data-control hidden>重新摆放设备</button>
+      <button id="next" class="solid" data-control></button>
     </div>
     <div class="feedback">
       <div id="status" role="status" hidden></div>
@@ -102,14 +118,15 @@
       <form id="form">
         <textarea rows="2" maxlength="1600" id="prompt" aria-label="布局反馈" placeholder="说说你想怎么调整布局…" spellcheck="false"></textarea>
         <div>
-          <label class="route" title="选择下一轮 DeepSeek 的连接方式">
-            <select id="provider" data-control aria-label="DeepSeek 连接方式">
-              <option value="official">官方直连</option>
-              <option value="relay">中转站</option>
+          <label class="route" title="选择下一轮模型和线路">
+            <select id="provider" data-control aria-label="下一轮模型和线路">
+              <option value="official">DeepSeek Flash · 官方直连</option>
+              <option value="relay">DeepSeek Flash · 中转站</option>
+              <option value="astra">GPT-6.3 Astra · 中转站</option>
             </select>
           </label>
-          <small>Enter 发送 · Shift + Enter 换行</small>
-          <button type="submit" class="solid square" id="send" disabled aria-label="发送给 DeepSeek"><i data-i="up"></i></button>
+          <small>Enter 发送<span> · Shift + Enter 换行</span></small>
+          <button type="submit" class="solid square" id="send" disabled aria-label="发送给所选模型"><i data-i="up"></i></button>
         </div>
       </form>
     </div>

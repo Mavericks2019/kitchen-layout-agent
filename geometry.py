@@ -26,6 +26,27 @@ SERVICES = {
     "gas_riser_tube": "燃气立管",
     "masonry_pipe": "包管",
 }
+# The plan uses Oxi's minimum clearance rectangles, not the bare diameter
+# of a pipe. Labels may specify a larger cross-section or a different height.
+SERVICE_DEFAULTS = {
+    "flue": ("烟道", 300, 300, 2800),
+    "gasPipe": ("燃气管", 100, 100, 1400),
+    "gasMeter": ("燃气表", 250, 150, 220),
+    "waste": ("废水立管", 200, 200, 2800),
+}
+_ALIASES = {
+    "flue": "flue fluerisertube exhaust exhaustpipe 烟道 排烟道 排烟管",
+    "gasPipe": "gas gaspipe gasrisertube 燃气管 燃气立管 燃气管道 天然气管",
+    "gasMeter": "gasmeter gasriser 燃气表 天然气表 煤气表",
+    "waste": "waste wastepipe waterpipe drain drainpipe 下水管 废水立管 排水立管 废水管 排水管 污水立管",
+    "cabinet": "appliancecabinet 电器柜 电器高柜 厨房电器柜",
+    "appliance": (
+        "appliance cooktop cooktopcabinet hob stove fridge refrigerator dishwasher dishwashercabinet "
+        "dishwasherlowcabinet oven steamer microwave microwaveoven sterilizer washingmachine "
+        "灶台 灶柜 灶台柜 燃气灶 电器 冰箱 洗碗机 洗碗机柜 烤箱 蒸箱 蒸烤箱 微波炉 消毒柜 洗衣机"
+    ),
+}
+_CATEGORY = {name: key for key, names in _ALIASES.items() for name in names.split()}
 
 
 def kitchen_rooms(raw: dict) -> list[dict]:
@@ -98,49 +119,153 @@ def _items(data, key):
     return items
 
 
-def _equipment(room, floor):
-    """Labels supply nominal sizes. A service label alone is not a measured position."""
-    preferences, utilities, service_labels, obstacles = {}, [], [], []
-    for label in _items(room, "labels"):
-        base = label.get("baseData")
-        if not isinstance(base, dict):
-            base = {}
-        kind = label.get("category_type") or base.get("categoryType") or label.get("ai_name")
-        if not isinstance(kind, str):
-            continue
-        if kind in APPLIANCES:
-            dims = {}
-            for source, target in (("wide", "width"), ("depth", "depth"), ("height", "height"),
-                                   ("minWide", "minWidth"), ("maxWide", "maxWidth")):
-                val = base.get(source)
-                if isinstance(val, (float, int)) and 0 < val < 100_000:
-                    dims[target] = round(val)
-            if dims:
-                preferences.setdefault(APPLIANCES[kind], dims)
-        elif kind in SERVICES:
-            name = SERVICES[kind]
-            service_labels.append(name)
-            position = label.get("point") or label.get("position") or base.get("point") or base.get("position")
-            if position is not None:
-                utilities.append({"name": name, "point": _point(position)})
+def _kind(item):
+    for field in ("category_type", "categoryType", "type", "ai_name", "name", "category_name"):
+        raw = item.get(field)
+        if isinstance(raw, str):
+            key = raw.strip().lower().replace("_", "").replace("-", "").replace(" ", "")
+            if key in _CATEGORY:
+                return _CATEGORY[key]
+    return None
 
-    # Optional measured points and footprints provided alongside Oxi's contour.
-    for item in _items(floor, "utilities"):
-        name = str(item.get("name") or "管线")[:32]
-        footprint = _polygon(item["polygon"]) if item.get("polygon") else None
-        position = item.get("point") or item.get("position")
-        if footprint is not None:
-            obstacles.append(footprint)
-            if position is None:
-                position = footprint.centroid.coords[0]
-        if position is not None:
-            utilities.append({"name": name, "point": _point(position)})
-    footprints = floor.get("obstacles") or []
-    if not isinstance(footprints, list):
-        raise ValueError("obstacles 需要是多边形列表")
-    for obj in footprints:
-        obstacles.append(_polygon(obj.get("polygon") if isinstance(obj, dict) else obj))
-    return preferences, utilities, sorted(set(service_labels)), obstacles
+
+def _sizes(item):
+    dims = {}
+    for key, dest in (("bbox_width", "width"), ("bbox_depth", "depth"), ("bbox_height", "height"),
+                      ("wide", "width"), ("width", "width"), ("depth", "depth"),
+                      ("height", "height"), ("minWide", "minWidth"), ("maxWide", "maxWidth")):
+        value = item.get(key)
+        if type(value) in (int, float) and 0.5 < value < 100_000:
+            dims[dest] = round(value)
+    return dims
+
+
+def _location(item):
+    for key in ("point", "position", "center"):
+        value = item.get(key)
+        if isinstance(value, dict) and "point" in value:
+            value = value["point"]
+        if isinstance(value, dict):
+            # The older pipes[].center format also used a 2-D (x, y) pair.
+            if key == "center" and "z" not in value and "y" in value:
+                value = {"x": value.get("x"), "z": value["y"]}
+            if value.get("x") is None or value.get("z") is None:
+                continue
+        elif isinstance(value, (list, tuple)) and len(value) == 3:
+            value = [value[0], value[2]]
+        elif not isinstance(value, (list, tuple)) or len(value) != 2:
+            continue
+        return _point(value)
+    return None
+
+
+def _footprint(item, point, rectangular, dims):
+    for key in ("polygon", "poly", "poly_points", "footprint", "points"):
+        if item.get(key):
+            return _polygon(item[key])
+    if point is None:
+        return None
+    if rectangular and "width" in dims and "depth" in dims:
+        width, depth = dims["width"], dims["depth"]
+    elif type(item.get("radius")) in (float, int) and 0 < item["radius"] <= 10_000:
+        width = depth = 2 * item["radius"]
+    else:
+        return None
+    # A positioned appliance or cabinet has its centre in the plan. Rotate its footprint
+    # when the exported model supplies a front normal.
+    nx, nz = _point(item.get("front_normal") or item.get("frontNormal") or [0, 1])
+    length = math.hypot(nx, nz)
+    if length < 1e-9:
+        raise ValueError("设备朝向不能是零向量")
+    normal, axis = [nx / length, nz / length], [nz / length, -nx / length]
+    start = _offset(_offset(point, normal, -depth / 2), axis, -width / 2)
+    return Polygon(_rectangle(start, _offset(start, axis, width), normal, depth))
+
+
+def _equipment(room, floor):
+    """Keep catalog dimensions separate from actual locations on the plan."""
+    preferences, utilities, service_labels, obstacles = {}, [], set(), []
+    fixed, cabinets, requested, cabinet_dims = {}, [], 0, {}
+    sizes = {kind: dict(width=w, depth=d, height=h)
+             for kind, (_, w, d, h) in SERVICE_DEFAULTS.items()}
+    labels = _items(room, "labels") + _items(floor, "labels")
+    sources = [("labels", labels), ("utilities", _items(floor, "utilities")),
+               ("pipes", _items(floor, "pipes"))]
+    for key in ("obstacles", "applianceCabinets"):
+        items = floor.get(key) or []
+        if not isinstance(items, list):
+            raise ValueError(f"{key} 需要是多边形列表")
+        sources.append((key, items))
+    for key in ("appliances", "room_items"):
+        sources.append((key, _items(room, key) + _items(floor, key)))
+
+    for source, items in sources:
+        for obj in items:
+            item = obj if isinstance(obj, dict) else {"polygon": obj}
+            if isinstance(item.get("baseData"), dict):
+                item = {**item["baseData"], **item}
+            category = item.get("category_type") or item.get("categoryType") or item.get("ai_name")
+            category = category if isinstance(category, str) else ""
+            kind = "cabinet" if source == "applianceCabinets" else _kind(item)
+            # Mixed Oxi lists contain sinks, worktops and ordinary cabinets too.
+            if source == "room_items" and kind not in ("cabinet", "appliance"):
+                continue
+            if source == "appliances" and not kind:
+                if (category or item.get("type") or item.get("name")) in ("sink", "sink_cabinet", "水槽", "水槽柜"):
+                    continue
+                kind = "appliance"
+            dims = _sizes(item)
+            if source == "labels":
+                if category in APPLIANCES and dims:
+                    preferences.setdefault(APPLIANCES[category], dims)
+                if category in SERVICES:
+                    service_labels.add(SERVICES[category])
+                if not kind and category not in SERVICES:
+                    continue
+                if kind == "cabinet":
+                    count = item.get("num")
+                    requested += count if type(count) is int and count > 0 else 1
+                    cabinet_dims = dims
+            elif kind == "cabinet" and requested == 1:
+                # A separate obstacle may supply only the location of the
+                # one cabinet whose dimensions are already in the labels.
+                dims = {**cabinet_dims, **dims}
+            if kind in sizes:
+                size = sizes[kind]
+                for axis in ("width", "depth"):
+                    size[axis] = max(size[axis], dims.get(axis, 0))
+                size["height"] = dims.get("height", size["height"])
+
+            point = _location(item)
+            shape = _footprint(item, point, kind in ("cabinet", "appliance"), dims)
+            if shape is not None:
+                obstacles.append(shape)
+                point = point or list(shape.centroid.coords[0])
+            if kind == "cabinet":
+                if shape is not None and not any(shape.equals(other) for other in cabinets):
+                    cabinets.append(shape)
+                continue
+            if kind == "appliance":
+                continue
+            if point is None or (source == "obstacles" and not kind):
+                continue
+            name = (SERVICES.get(category) if source == "labels" else item.get("name"))
+            name = str(name or (SERVICE_DEFAULTS[kind][0] if kind else "管线"))[:32]
+            utilities.append({"name": name, "point": point})
+            if kind in sizes:
+                key = (kind, *point)
+                entry = fixed.setdefault(key, dict(type=kind, name=name, point=point))
+                if shape is not None:
+                    entry["polygon"] = _vertices(shape)
+
+    return dict(preferences=preferences, utilities=utilities, serviceLabels=sorted(service_labels),
+                serviceSizes=sizes, fixedServices=list(fixed.values()),
+                applianceCabinets=[_vertices(shape) for shape in cabinets],
+                unlocatedApplianceCabinet=requested > len(cabinets)), obstacles
+
+
+def _vertices(shape):
+    return [list(p) for p in list(shape.exterior.coords)[:-1]]
 
 
 def _offset(p, direction, distance):
@@ -273,14 +398,13 @@ def parse_room(raw: dict, room_index: int = 0) -> dict:
     floor = room["room_data"]
     poly = _polygon(floor.get("ground_contour_points"))
     doors, windows = _openings(floor, poly)
-    preferences, utilities, service_labels, obstacles = _equipment(room, floor)
+    equipment, obstacles = _equipment(room, floor)
     obstacles.extend(Polygon(d["sweep"]) for d in doors)
     return {
         "roomCount": len(kitchens), "roomIndex": room_index,
-        "outline": [list(p) for p in list(poly.exterior.coords)[:-1]],
+        "outline": _vertices(poly),
         **_dimensions(poly),
-        "doors": doors, "windows": windows, "utilities": utilities,
-        "serviceLabels": service_labels, "preferences": preferences,
-        "obstacles": [[list(p) for p in list(obj.exterior.coords)[:-1]] for obj in obstacles],
+        "doors": doors, "windows": windows, **equipment,
+        "obstacles": [_vertices(obj) for obj in obstacles],
         "bands": _bands(poly, obstacles, windows),
     }

@@ -14,6 +14,7 @@ import agent
 import catalog
 import geometry
 import planner
+import services
 
 
 PORT = int(os.environ.get("PORT", "3177"))
@@ -31,23 +32,21 @@ def first_turn(room, sample_id):
         saved = json.loads(cache.read_text("utf-8"))
         result = saved["result"]
         if saved["context"] == agent.model_room(room) and result["trace"]["model"] == agent.MODEL:
-            action = agent.decision(result["plan"])
-            result["plan"] = planner.make_plan(room, action["bands"])
-            result["source"] = "example"
+            # Replay only the recorded DeepSeek choices. Rebuild all geometry locally.
+            for option in [result, *result.get("alternatives", [])]:
+                action = agent.decision(option["plan"])
+                option["plan"] = planner.make_plan(room, action["bands"])
+                option["source"] = "example"
             return result
-    try:
-        plan = planner.preview(room)
-    except ValueError:
-        plan = None
     summary = (f"厨房净面积 {room['area']:.2f} m²，{len(room['doors'])} 处出入口，"
                f"{len(room['windows'])} 扇窗。共找到 {len(room['bands'])} 条候选布置带。")
-    reason = ("已按几何规则预选布置带。可请 DeepSeek 重新选带，也可以点选图中墙段。"
-              if plan else "未找到可用的布置带，请检查房间轮廓和可用墙面。")
-    return dict(plan=plan, summary=summary, reason=reason, source="preview")
+    reason = ("可以先在输入框中写下偏好，再生成多套方案对比不同的墙面组合。"
+              if room["bands"] else "未找到可用的布置带，请检查房间轮廓和可用墙面。")
+    return dict(plan=None, alternatives=[], summary=summary, reason=reason, source="room")
 
 
-def compact_example(room):
-    """Offer a replay of the two validated Flash turns only for the matching kitchen."""
+def compact_example(room, with_services=False):
+    """Replay only the saved Flash decisions matching this kitchen and model."""
     cache = agent.ROOT / "sample" / "compact-turn.json"
     if not cache.is_file():
         return []
@@ -63,6 +62,20 @@ def compact_example(room):
         turn["plan"] = planner.make_plan(room, action["bands"], action["placements"])
         turn.update(user=feedback, source="example")
         turns.append(turn)
+    cache = agent.ROOT / "sample" / "service-turn.json"
+    if with_services and cache.is_file():
+        saved = json.loads(cache.read_text("utf-8"))
+        turn = saved["result"]
+        base = turns[-1]["plan"]
+        if turn["trace"]["model"] == agent.MODEL:
+            try:
+                verified = services.apply(base, services.catalog(room, base), turn["plan"]["serviceChoices"])
+            except ValueError:
+                return turns
+            # IDs depend on the actual openings, cabinets and appliance layout.
+            if verified == turn["plan"]:
+                turn.update(user=saved["feedback"], source="example", plan=verified)
+                turns.append(turn)
     return turns
 
 
@@ -72,7 +85,8 @@ def load_room(data):
     if not isinstance(raw, dict):
         raise ValueError("请选择 InGeminiData 或含 room_data 的 JSON 对象。")
     room = geometry.parse_room(raw, data.get("index", 0))
-    example = compact_example(room) if sample_id and data.get("example") is True else []
+    replay = data.get("example")
+    example = compact_example(room, replay == "services") if sample_id and (replay is True or replay == "services") else []
     result = example[0] if example else first_turn(room, sample_id)
     token = secrets.token_urlsafe(16)
     with lock:
@@ -106,7 +120,8 @@ def dispatch(route, data):
         raise agent.AgentError("已有两个请求处理中，请稍候再试。")
     try:
         return agent.run_turn(room, data.get("stage"), data.get("feedback"), current, data.get("history"),
-                              fridge_mode=fridge_mode, provider=data.get("provider", agent.DEFAULT_PROVIDER))
+                              fridge_mode=fridge_mode, provider=data.get("provider", agent.DEFAULT_PROVIDER),
+                              service_choices=data.get("serviceChoices"))
     finally:
         active.release()
 
@@ -136,7 +151,7 @@ class Handler(BaseHTTPRequestHandler):
         path = urlsplit(self.path).path
         if path == "/api/catalog":
             providers = agent.provider_status()
-            return self._send(200, dict(samples=catalog.samples(), model=agent.MODEL,
+            return self._send(200, dict(samples=catalog.samples(), model=agent.MODEL, astraModel=agent.ASTRA_MODEL,
                                         effort="max", providers=providers, defaultProvider=agent.DEFAULT_PROVIDER,
                                         configured=any(providers.values())))
         filename = "index.html" if path == "/" else path[1:]
@@ -176,7 +191,7 @@ class Handler(BaseHTTPRequestHandler):
 def serve(open_browser=False):
     url = f"http://127.0.0.1:{PORT}/"
     with ThreadingHTTPServer(("127.0.0.1", PORT), Handler) as server:
-        print(f"Kitchen Layout Agent  {url}  {agent.MODEL} / max", flush=True)
+        print(f"Kitchen Layout Agent  {url}  {agent.MODEL} / max  |  {agent.ASTRA_MODEL} / relay", flush=True)
         if open_browser:
             webbrowser.open(url)
         try:

@@ -1,1 +1,409 @@
-{"context":{"area_m2":12.08,"width":2973.0,"height":4064.0,"outline":[[2973.0,0.0],[0.0,0.0],[0.0,4064.0],[2973.0,4064.0]],"doors":[[[0.0,1.0],[0.0,595.5]]],"windows":[{"line":[[995.4,4064.0],[1880.9,4064.0]],"sill":975.0}],"utilities":[],"unlocatedLabels":["下水管","包管","烟道","燃气立管","燃气表"],"sizes":{"fridge":{"width":900,"depth":600,"minWidth":700},"sink":{"width":800,"depth":580,"minWidth":500},"cooktop":{"width":900,"depth":600,"minWidth":600}},"bands":[{"id":"A","side":"上","length":2973.0,"depth":600,"fromPoint":[0.0,4064.0],"toPoint":[2973.0,4064.0],"windowRanges":[[995.42,1880.88]]},{"id":"B","side":"右","length":4064.0,"depth":600,"fromPoint":[2973.0,4064.0],"toPoint":[2973.0,0.0],"windowRanges":[]},{"id":"C","side":"下","length":2173.0,"depth":600,"fromPoint":[800.0,0.0],"toPoint":[2973.0,0.0],"windowRanges":[]},{"id":"D","side":"左","length":3468.450195,"depth":600,"fromPoint":[0.0,4064.0],"toPoint":[0.0,595.5],"windowRanges":[]}]},"result":{"plan":{"bands":[{"id":"A","side":"上","start":0,"end":2973.0,"length":2973.0,"depth":600,"polygon":[[8077.0,-1507.0],[11050.0,-1507.0],[11050.0,-2107.0],[8077.0,-2107.0]],"normal":[0.0,-1.0]},{"id":"B","side":"右","start":0,"end":4064.0,"length":4064.0,"depth":600,"polygon":[[11050.0,-1507.0],[11050.0,-5571.0],[10450.0,-5571.0],[10450.0,-1507.0]],"normal":[-1.0,-0.0]},{"id":"C","side":"下","start":0,"end":2173.0,"length":2173.0,"depth":600,"polygon":[[8877.0,-5571.0],[11050.0,-5571.0],[11050.0,-4971.0],[8877.0,-4971.0]],"normal":[0.0,1.0]}],"items":[],"shape":"U 型","warnings":[]},"summary":"厨房约12.08㎡，宽2973深4064，入口在左墙下方，窗在上墙中部。","reason":"选用上、右、下三边相连成U型，窗边留给水槽，右侧连续备餐面，开口朝左侧入口。","unchanged":false,"source":"ai","trace":{"model":"deepseek-flash","effort":"max","attempts":[{"model":"deepseek-flash","tokens":2022,"reasoningTokens":949}],"seconds":10.2}}}
+{
+  "context": {
+    "area_m2": 12.08,
+    "width": 2973.0,
+    "height": 4064.0,
+    "outline": [
+      [
+        2973.0,
+        0.0
+      ],
+      [
+        0.0,
+        0.0
+      ],
+      [
+        0.0,
+        4064.0
+      ],
+      [
+        2973.0,
+        4064.0
+      ]
+    ],
+    "doors": [
+      [
+        [
+          0.0,
+          1.0
+        ],
+        [
+          0.0,
+          595.5
+        ]
+      ]
+    ],
+    "windows": [
+      {
+        "line": [
+          [
+            995.4,
+            4064.0
+          ],
+          [
+            1880.9,
+            4064.0
+          ]
+        ],
+        "sill": 975.0
+      }
+    ],
+    "utilities": [],
+    "unlocatedLabels": [
+      "下水管",
+      "包管",
+      "烟道",
+      "燃气立管",
+      "燃气表"
+    ],
+    "sizes": {
+      "fridge": {
+        "width": 900,
+        "depth": 600,
+        "minWidth": 700
+      },
+      "sink": {
+        "width": 800,
+        "depth": 580,
+        "minWidth": 500
+      },
+      "cooktop": {
+        "width": 900,
+        "depth": 600,
+        "minWidth": 600
+      }
+    },
+    "bands": [
+      {
+        "id": "A",
+        "side": "上",
+        "length": 2973.0,
+        "depth": 600,
+        "fromPoint": [
+          0.0,
+          4064.0
+        ],
+        "toPoint": [
+          2973.0,
+          4064.0
+        ],
+        "windowRanges": [
+          [
+            995.42,
+            1880.88
+          ]
+        ]
+      },
+      {
+        "id": "B",
+        "side": "右",
+        "length": 4064.0,
+        "depth": 600,
+        "fromPoint": [
+          2973.0,
+          4064.0
+        ],
+        "toPoint": [
+          2973.0,
+          0.0
+        ],
+        "windowRanges": []
+      },
+      {
+        "id": "C",
+        "side": "下",
+        "length": 2173.0,
+        "depth": 600,
+        "fromPoint": [
+          800.0,
+          0.0
+        ],
+        "toPoint": [
+          2973.0,
+          0.0
+        ],
+        "windowRanges": []
+      },
+      {
+        "id": "D",
+        "side": "左",
+        "length": 3468.450195,
+        "depth": 600,
+        "fromPoint": [
+          0.0,
+          4064.0
+        ],
+        "toPoint": [
+          0.0,
+          595.5
+        ],
+        "windowRanges": []
+      }
+    ]
+  },
+  "result": {
+    "plan": {
+      "bands": [
+        {
+          "id": "A",
+          "side": "上",
+          "start": 0,
+          "end": 2973.0,
+          "length": 2973.0,
+          "depth": 600,
+          "polygon": [
+            [
+              8077.0,
+              -1507.0
+            ],
+            [
+              11050.0,
+              -1507.0
+            ],
+            [
+              11050.0,
+              -2107.0
+            ],
+            [
+              8077.0,
+              -2107.0
+            ]
+          ],
+          "normal": [
+            0.0,
+            -1.0
+          ]
+        },
+        {
+          "id": "B",
+          "side": "右",
+          "start": 0,
+          "end": 4064.0,
+          "length": 4064.0,
+          "depth": 600,
+          "polygon": [
+            [
+              11050.0,
+              -1507.0
+            ],
+            [
+              11050.0,
+              -5571.0
+            ],
+            [
+              10450.0,
+              -5571.0
+            ],
+            [
+              10450.0,
+              -1507.0
+            ]
+          ],
+          "normal": [
+            -1.0,
+            -0.0
+          ]
+        },
+        {
+          "id": "C",
+          "side": "下",
+          "start": 0,
+          "end": 2173.0,
+          "length": 2173.0,
+          "depth": 600,
+          "polygon": [
+            [
+              8877.0,
+              -5571.0
+            ],
+            [
+              11050.0,
+              -5571.0
+            ],
+            [
+              11050.0,
+              -4971.0
+            ],
+            [
+              8877.0,
+              -4971.0
+            ]
+          ],
+          "normal": [
+            0.0,
+            1.0
+          ]
+        }
+      ],
+      "items": [],
+      "shape": "U 型",
+      "warnings": []
+    },
+    "summary": "约12.08㎡长方形厨房，门在左下，窗在上方。",
+    "reason": "沿上、右、下三边连续成U形，窗段便于布水槽，下带靠入口可留冰箱位，三面台面连续。",
+    "unchanged": false,
+    "source": "ai",
+    "fridgeMode": "auto",
+    "alternatives": [
+      {
+        "plan": {
+          "bands": [
+            {
+              "id": "A",
+              "side": "上",
+              "start": 0,
+              "end": 2973.0,
+              "length": 2973.0,
+              "depth": 600,
+              "polygon": [
+                [
+                  8077.0,
+                  -1507.0
+                ],
+                [
+                  11050.0,
+                  -1507.0
+                ],
+                [
+                  11050.0,
+                  -2107.0
+                ],
+                [
+                  8077.0,
+                  -2107.0
+                ]
+              ],
+              "normal": [
+                0.0,
+                -1.0
+              ]
+            },
+            {
+              "id": "B",
+              "side": "右",
+              "start": 0,
+              "end": 4064.0,
+              "length": 4064.0,
+              "depth": 600,
+              "polygon": [
+                [
+                  11050.0,
+                  -1507.0
+                ],
+                [
+                  11050.0,
+                  -5571.0
+                ],
+                [
+                  10450.0,
+                  -5571.0
+                ],
+                [
+                  10450.0,
+                  -1507.0
+                ]
+              ],
+              "normal": [
+                -1.0,
+                -0.0
+              ]
+            }
+          ],
+          "items": [],
+          "shape": "L 型",
+          "warnings": []
+        },
+        "reason": "上、右两面成L形，保留窗边连续台面与右侧长备餐面，入口侧更开敞。",
+        "source": "ai"
+      },
+      {
+        "plan": {
+          "bands": [
+            {
+              "id": "D",
+              "side": "左",
+              "start": 0,
+              "end": 3468.450195,
+              "length": 3468.45,
+              "depth": 600,
+              "polygon": [
+                [
+                  8077.0,
+                  -1507.0
+                ],
+                [
+                  8077.0,
+                  -4975.45
+                ],
+                [
+                  8677.0,
+                  -4975.45
+                ],
+                [
+                  8677.0,
+                  -1507.0
+                ]
+              ],
+              "normal": [
+                1.0,
+                -0.0
+              ]
+            },
+            {
+              "id": "A",
+              "side": "上",
+              "start": 0,
+              "end": 2973.0,
+              "length": 2973.0,
+              "depth": 600,
+              "polygon": [
+                [
+                  8077.0,
+                  -1507.0
+                ],
+                [
+                  11050.0,
+                  -1507.0
+                ],
+                [
+                  11050.0,
+                  -2107.0
+                ],
+                [
+                  8077.0,
+                  -2107.0
+                ]
+              ],
+              "normal": [
+                0.0,
+                -1.0
+              ]
+            }
+          ],
+          "items": [],
+          "shape": "L 型",
+          "warnings": []
+        },
+        "reason": "左、上两面成L形，左墙靠入口可优先安排冰箱，窗段承担水槽，动线短。",
+        "source": "ai"
+      }
+    ],
+    "trace": {
+      "model": "deepseek-flash",
+      "effort": "max",
+      "provider": "official",
+      "attempts": [
+        {
+          "provider": "official",
+          "connectionAttempts": 1,
+          "connectSeconds": 0.39,
+          "elapsedSeconds": 15.98,
+          "model": "deepseek-flash",
+          "tokens": 4593,
+          "reasoningTokens": 3097
+        }
+      ],
+      "seconds": 16.0
+    }
+  }
+}

@@ -117,7 +117,8 @@ class TestAgent(unittest.TestCase):
 
     def test_upload_and_manual_validation(self):
         data = server.dispatch("/api/room", {"raw": self.source})
-        self.assertEqual(data["result"]["source"], "preview")
+        self.assertEqual(data["result"]["source"], "room")
+        self.assertIsNone(data["result"]["plan"])
         params = {"token": data["token"], "bands": [{"id": "A"}, {"id": "B"}], "localItems": True}
         result = server.dispatch("/api/plan", params)
         self.assertEqual(len(result["plan"]["items"]), 3)
@@ -130,7 +131,7 @@ class TestAgent(unittest.TestCase):
                     RELAY_ENDPOINT="https://relay.example.invalid/v1/chat/completions")
     @patch.object(agent.httpx.Client, "post", autospec=True)
     def test_provider_isolation(self, post):
-        self.assertEqual(agent.provider_status(), dict(official=True, relay=True))
+        self.assertEqual(agent.provider_status(), dict(official=True, relay=True, astra=True))
         post.return_value = agent.httpx.Response(200, json={"choices": [{"message": {"content": "{}"}}]})
         for route, url, key in [("relay", agent.RELAY_ENDPOINT, agent.RELAY_KEY),
                                 ("official", agent.OFFICIAL_ENDPOINT, agent.OFFICIAL_KEY)]:
