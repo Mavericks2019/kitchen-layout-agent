@@ -12,6 +12,7 @@ from shapely.errors import ShapelyError
 
 import agent
 import catalog
+import corners
 import geometry
 import planner
 import services
@@ -79,6 +80,54 @@ def compact_example(room, with_services=False):
     return turns
 
 
+def corner_example(room):
+    """仅重放与当前输入、候选和实际几何仍然一致的历史选择。"""
+    cache = agent.ROOT / "sample" / "corner-turns.json"
+    if not cache.is_file():
+        return []
+    saved = next((e for e in json.loads(cache.read_text("utf8")) if e["context"] == agent.model_room(room)), None)
+    if not saved:
+        return []
+    turn = saved["corner"]["result"]
+    if turn["trace"]["model"] != agent.MODEL:
+        return []
+    action = agent.decision(turn["plan"])
+    try:
+        if "pipes" in saved:
+            # 真实户型沿用旧布局，合成户型的四步均有模型记录。
+            bands = planner.make_plan(room, action["bands"])
+            base = planner.make_plan(room, action["bands"], action["placements"])
+            pipes = saved["pipes"]["result"]
+            if pipes["trace"]["model"] != agent.MODEL:
+                return []
+            plan = services.apply(base, services.catalog(room, base), action["serviceChoices"])
+            if "bands" in saved:
+                turns = []
+                for key, step in (("bands", bands), ("items", base)):
+                    record = saved[key]
+                    if record["result"]["trace"]["model"] != agent.MODEL:
+                        return []
+                    turns.append(dict(record["result"], plan=step, user=record["feedback"], source="example"))
+            else:
+                summary = f"{room['area']:.2f} m² 厨房，含小阴角的{base['shape']}布局。"
+                selected = "、".join(b["id"] for b in bands["bands"])
+                turns = [dict(plan=bands, source="reference", summary=summary, reason=f"沿用旧方案的 {selected} 布置带。"),
+                         dict(plan=base, source="reference", summary=summary, reason="复现旧方案的水槽、灶台和冰箱位置。")]
+            turns.append(dict(pipes, plan=plan, user=saved["pipes"]["feedback"], source="example"))
+        else:
+            turns = compact_example(room, True)
+            if len(turns) != 3:
+                return []
+            plan = turns[-1]["plan"]
+        verified = corners.apply(plan, corners.catalog(room, plan), action["cornerChoices"])
+    except ValueError:
+        return []
+    if verified != turn["plan"]:
+        return []
+    turn.update(plan=verified, user=saved["corner"]["feedback"], source="example")
+    return [*turns, turn]
+
+
 def load_room(data):
     sample_id = data.get("sample") if "raw" not in data else None
     raw = catalog.load_sample(sample_id) if "raw" not in data else data["raw"]
@@ -86,7 +135,13 @@ def load_room(data):
         raise ValueError("请选择 InGeminiData 或含 room_data 的 JSON 对象。")
     room = geometry.parse_room(raw, data.get("index", 0))
     replay = data.get("example")
-    example = compact_example(room, replay == "services") if sample_id and (replay is True or replay == "services") else []
+    example = []
+    if sample_id and replay == "corners":
+        example = corner_example(room)
+    elif sample_id and (replay is True or replay == "services"):
+        example = compact_example(room, replay == "services")
+        if not example and replay == "services":
+            example = corner_example(room)[:3]
     result = example[0] if example else first_turn(room, sample_id)
     token = secrets.token_urlsafe(16)
     with lock:
@@ -121,7 +176,7 @@ def dispatch(route, data):
     try:
         return agent.run_turn(room, data.get("stage"), data.get("feedback"), current, data.get("history"),
                               fridge_mode=fridge_mode, provider=data.get("provider", agent.DEFAULT_PROVIDER),
-                              service_choices=data.get("serviceChoices"))
+                              service_choices=data.get("serviceChoices"), corner_choices=data.get("cornerChoices"))
     finally:
         active.release()
 

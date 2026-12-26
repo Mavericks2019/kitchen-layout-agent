@@ -218,6 +218,21 @@ def _equipment(room, floor):
             if source == "labels":
                 if category in APPLIANCES and dims:
                     preferences.setdefault(APPLIANCES[category], dims)
+                if category == "cooktop_cabinet":
+                    # Some anonymous fixtures keep only the minimum height, not the
+                    # model name. A unit taller than the drawn worktop needs its own bay.
+                    min_height = item.get("minHeight")
+                    integrated = item.get("bimcode") == "B001927" or any(
+                        "集成灶" in str(item.get(k, "")) for k in ("definitionLabel", "name", "bimCategoryName"))
+                    if integrated or (type(min_height) in (int, float) and min_height > 850):
+                        preferences["separateCooktop"] = True
+                if category == "corner_base_cabinet" and dims:
+                    # Anonymous inputs can omit the label side. Use their dimensions for both sides.
+                    side = item.get("definitionLabel") or item.get("name", "")
+                    field = ("cornerLeft" if "左封板" in str(side) else
+                             "cornerRight" if "右封板" in str(side) else "corner")
+                    preferences.setdefault(field, dims)
+                    preferences.setdefault("corner", dims)
                 if category in SERVICES:
                     service_labels.add(SERVICES[category])
                 if not kind and category not in SERVICES:

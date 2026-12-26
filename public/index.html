@@ -47,14 +47,24 @@
           <label><input id="labels" type="checkbox" checked>区域标记</label>
           <label><input id="clearance" type="checkbox">门前预留区</label>
           <label><input id="services" type="checkbox" checked>管线与排水示意</label>
+          <label><input id="corners" type="checkbox" checked>转角矮柜与封板</label>
         </div>
       </div>
     </div>
-    <div id="drawing" aria-label="厨房平面图"></div>
+    <div id="drawing" aria-label="厨房平面图" tabindex="0"></div>
     <div id="loading" role="status">正在读取厨房户型…</div>
     <div id="hover" hidden></div>
     <div class="canvas-bottom">
-      <div class="legend"><span><b></b>已选布置带</span><span><b></b>候选布置带</span><span><b></b>窗户</span></div>
+      <div class="legend" id="planLegend"><span><b></b>已选布置带</span><span><b></b>候选布置带</span><span><b></b>窗户</span></div>
+      <div id="cameraTools" hidden>
+        <div class="group">
+          <button id="turnLeft" class="square" title="向左转 45°" aria-label="向左转 45°"><i data-i="rotateLeft"></i></button>
+          <button id="homeView" title="恢复默认视角和比例 (Home)">重置视角</button>
+          <button id="turnRight" class="square" title="向右转 45°" aria-label="向右转 45°"><i data-i="rotateRight"></i></button>
+        </div>
+        <span id="orbitTip">拖动旋转<span> · Shift + 拖动平移</span></span>
+        <span id="angles" hidden></span>
+      </div>
       <div class="group zoom">
         <button id="minus" class="square" aria-label="缩小"><i data-i="minus"></i></button>
         <button id="zoom" title="还原比例">100%</button>
@@ -82,12 +92,14 @@
       <div class="spacer"></div>
       <button class="square" id="history" aria-label="版本记录" title="版本记录"><i data-i="history"></i></button>
     </div>
-    <div class="steps">
-      <button id="step1" class="selected" data-control><b>1</b>选择布置带</button>
+    <div class="steps" role="group" aria-label="布局步骤">
+      <button id="step1" class="selected" data-control aria-label="选择布置带"><b>1</b><span><span class="verb">选择</span>布置带</span></button>
       <i data-i="arrow"></i>
-      <button id="step2" data-control><b>2</b>摆放设备</button>
+      <button id="step2" data-control aria-label="摆放设备"><b>2</b><span><span class="verb">摆放</span>设备</span></button>
       <i data-i="arrow"></i>
-      <button id="step3" data-control disabled><b>3</b>布置管线</button>
+      <button id="step3" data-control disabled aria-label="布置管线"><b>3</b><span><span class="verb">布置</span>管线</span></button>
+      <i data-i="arrow"></i>
+      <button id="step4" data-control disabled aria-label="转角矮柜"><b>4</b><span>转角矮柜</span></button>
     </div>
     <div id="fridgeSetting" hidden>
       <span title="净面积小于 5 m² 的厨房可以省略冰箱"><i data-i="fridge"></i>冰箱</span>
@@ -105,6 +117,7 @@
       </section>
       <div id="reply" aria-live="polite"></div>
       <div id="choices"></div>
+      <div id="cornerNote" hidden></div>
       <div id="serviceNote" hidden></div>
       <div id="warnings"></div>
     </div>

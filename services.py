@@ -95,6 +95,51 @@ def _walls(floor):
     return walls, corners
 
 
+@dataclass
+class _Recess:
+    key: str
+    polygon: Polygon
+    walls: list
+
+    def position(self, bounds):
+        return dict(zone="recess", recessId=self.key, recessPolygon=_coords(self.polygon),
+                    location=_location(self.polygon.centroid, bounds, False), corner=False, bandIds=[])
+
+    def fit(self, kind, size):
+        # 沿凹口的第一条短边定向。烟道依旧规则居中，立管必须容纳完整的输入尺寸。
+        first, second = self.walls[:2]
+        w, d = size["width"], size["depth"]
+        if kind == "flue":
+            w, d = min(DEFAULTS[kind][1], first.length), min(DEFAULTS[kind][2], second.length)
+        center = self.polygon.centroid.coords[0]
+        body = Polygon([tuple(c + u*w/2*a + v*d/2*n for c, a, n in zip(center, first.axis, first.normal))
+                        for u, v in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
+        if self.polygon.buffer(EPS).covers(body):
+            return body, dict(size, width=round(w, 6), depth=round(d, 6))
+
+
+def _recesses(floor, walls):
+    """从原始墙线补出室外小阴角。凹槽两端可能指向同一块区域。"""
+    found = []
+    for i, wall in enumerate(walls):
+        prev = walls[i-1]
+        if not (250 < prev.length < 600 and 250 < wall.length < 600):
+            continue
+        if sum(n*u for n, u in zip(prev.normal, wall.axis)) >= 0:
+            continue
+        opposite = tuple(a+b-c for a, b, c in zip(prev.start, wall.end, wall.start))
+        region = Polygon([prev.start, wall.start, wall.end, opposite])
+        if region.area <= 1 or region.intersection(floor).area > 1:
+            continue
+        same = next((r for r in found if r.polygon.intersection(region).area >=
+                     0.98 * min(region.area, r.polygon.area)), None)
+        if same:
+            same.walls.extend(w for w in (prev, wall) if w not in same.walls)
+        else:
+            found.append(_Recess(f"R{len(found)+1}", region, [prev, wall]))
+    return found
+
+
 def _fixed(room, sizes, corners, bounds):
     fixed = []
     for src in room.get("fixedServices", []):
@@ -156,6 +201,7 @@ class _Site:
             raise ValueError("请先确定水槽和灶台，再布置管线")
         self.floor = Polygon(room["outline"])
         self.walls, self.corners = _walls(self.floor)
+        self.recesses = _recesses(self.floor, self.walls)
         self.zones = _BandZones(plan)
         self.corner_points = MultiPoint(list(self.corners))
         self.sizes = _sizes(room)
@@ -181,18 +227,39 @@ class _Site:
         inset = self.floor.buffer(-self.inset, join_style=2)
         self.loops = [p.exterior for p in getattr(inset, "geoms", [inset]) if not p.is_empty]
         for part in self.fixed:
+            recess = next((r for r in self.recesses if r.polygon.contains(Point(part["point"]))), None)
+            if recess:
+                part.update(recess.position(self.floor.bounds))
             if part["type"] != "waste":
                 continue
-            route = self.route(part["point"])
+            route = self.route(part["point"], recess)
             if route:
                 part["route"] = route
             else:
                 self.warnings.append("实测废水立管原位保留，未找到避开灶台、电器、电器柜和门区的沿墙路径，请调整设备位置。")
-            if not part["corner"]:
+            if not part["corner"] and not recess:
                 self.warnings.append("实测废水立管不在墙角，已保留原位。")
 
-    def route(self, point):
+    def needs_recess(self, group):
+        return (group == "flue" and bool(self.recesses)) or (group == "waste" and len(self.recesses) >= 2)
+
+    def route(self, point, recess=None):
         """沿内缩墙线的两个方向分别尝试，从水槽中心接到立管中心。"""
+        if recess:
+            # 先沿室内墙线到短墙，再垂直接入凹口。只有末段可离开厨房。
+            paths = []
+            allowed = self.floor.union(recess.polygon).buffer(EPS)
+            for wall in recess.walls:
+                t = LineString([wall.start, wall.end]).project(Point(point))
+                port = wall.at(t, self.inset)
+                indoor = self.route(port)
+                if not indoor:
+                    continue
+                path = LineString([*indoor, point]).simplify(0.01)
+                corridor = path.buffer(self.inset - EPS, cap_style=2, join_style=2)
+                if allowed.covers(corridor) and not self.route_blocks.intersects(corridor):
+                    paths.append(path)
+            return _best_route(paths)
         center = self.sink.centroid
         anchor = center
         if self.sink_normal:
@@ -215,10 +282,14 @@ class _Site:
                 corridor = path.buffer(self.inset - EPS, cap_style=2, join_style=2)
                 if (self.floor.buffer(EPS).covers(path) and not self.route_blocks.intersects(corridor)):
                     paths.append(path)
-        if not paths:
-            return []
-        path = min(paths, key=lambda line: (len(line.coords), line.length))
-        return [[round(x, 6), round(z, 6)] for x, z in path.coords]
+        return _best_route(paths)
+
+
+def _best_route(paths):
+    if not paths:
+        return []
+    path = min(paths, key=lambda line: (len(line.coords), line.length))
+    return [[round(x, 6), round(z, 6)] for x, z in path.coords]
 
 
 @dataclass
@@ -259,7 +330,40 @@ def _anchors(site, wall, width, waste):
     return sorted(t for t in slots if 0 <= t <= last + EPS)
 
 
+def _recess_choices(site, group):
+    choices = []
+    occupied = {p.get("recessId") for p in site.fixed}
+    for recess in site.recesses:
+        if recess.key in occupied:
+            continue
+        fitted = recess.fit(group, site.sizes[group])
+        if not fitted:
+            continue
+        body, size = fitted
+        if any(body.intersection(block).area > 1 for block in site.blocks):
+            continue
+        position = recess.position(site.floor.bounds)
+        part = dict(type=group, name=DEFAULTS[group][0], point=_xy(body.centroid),
+                    polygon=_coords(body), **size, **position, fixed=False)
+        info = dict(**position, wall="小阴角", conflicts=[], parts=[part],
+                    footprint=[size["width"], size["depth"]])
+        if group == "waste":
+            route = site.route(part["point"], recess)
+            if not route:
+                continue
+            part["route"] = route
+            info["routeTurns"] = max(0, len(route) - 3)
+            rank = (info["routeTurns"], LineString(route).length)
+        else:
+            info["nearCooktop"] = round(body.distance(site.hob))
+            rank = (info["nearCooktop"],)
+        choices.append(_Choice(body, info, rank))
+    return sorted(choices, key=lambda c: c.priority)
+
+
 def _choices(site, group, kinds):
+    if site.needs_recess(group):
+        return _recess_choices(site, group)
     width = sum(site.sizes[k]["width"] for k in kinds)
     partner = next((_shape(p) for p in site.fixed if group == "gas" and p["type"] in GROUPS["gas"]), None)
     choices = []
@@ -345,6 +449,8 @@ def _spread(choices):
 
 
 def _conflict(a, b):
+    if a.details.get("recessId") and a.details["recessId"] == b.details.get("recessId"):
+        return True
     return a.shape.intersects(b.shape) and a.shape.intersection(b.shape).area > 1
 
 
@@ -364,7 +470,8 @@ def _compatible(choices, size):
     for keys in combinations(buckets, size):
         for categories in product(*(buckets[k] for k in keys)):
             zones, apart, close = zip(*categories)
-            priority = (any(apart), zones.count("wall"), any(close), -zones.count("junction"))
+            priority = (-zones.count("recess"), "recess" in zones and "flue" not in keys,
+                        any(apart), zones.count("wall"), any(close), -zones.count("junction"))
             profiles.append((priority, keys, categories))
     for _, keys, categories in sorted(profiles, key=lambda p: p[0]):
         for combo in product(*(buckets[k][cat] for k, cat in zip(keys, categories))):
@@ -389,6 +496,9 @@ def catalog(room, plan):
             names = "、".join(DEFAULTS[k][0] for k in missing)
             reason = ("未找到能沿墙接到水槽并避开灶台、电器、电器柜和门区的位置，请调整设备位置"
                       if group == "waste" else "无足够的连续实墙空间避开门窗、设备和固定障碍")
+            if site.needs_recess(group):
+                reason = ("没有可用小阴角能沿墙接到水槽并避开灶台、电器、电器柜和门区，请调整设备位置"
+                          if group == "waste" else "小阴角空间不足或已有占位，请复核凹口，厨房内不另放烟道")
             warnings.append(f"{names}暂未布置，{reason}。")
 
     # 先查完整集合，再压缩。避免十个相近的候选挤掉唯一能共存的转角组合。
@@ -399,6 +509,8 @@ def catalog(room, plan):
         maximum -= 1
     zones = [c.details["zone"] for c in feasible.values()]
     goal = {zone: zones.count(zone) for zone in ZONES}
+    if "recess" in zones:
+        goal["recess"] = zones.count("recess")
     for key, c in feasible.items():
         if not any(c is slot for slot in shortlist[key]):
             shortlist[key][-1] = c
@@ -440,6 +552,20 @@ def apply(plan, catalog, selection):
             raise ValueError(f"{slot['id']} 与其他已选位置重叠，请避开 conflicts 中的编号")
         if [p["type"] for p in slot["parts"]] != [k for k in kinds if k not in site.present]:
             raise ValueError("管线候选部件缺失或重复")
+        if site.needs_recess(group):
+            # 只接受从房间原始轮廓重新生成的凹口、占位及排水路径。
+            if not any(c.details["parts"] == slot["parts"] and c.details["recessId"] == slot.get("recessId")
+                       for c in _recess_choices(site, group)):
+                raise ValueError("小阴角位置、占位尺寸或排水路径无效，请重新选择")
+            part, = slot["parts"]
+            body = _shape(part)
+            if (any(p.get("recessId") == part["recessId"] for p in services) or
+                    any(body.intersection(p).area > 1 for p in bodies)):
+                raise ValueError("烟道和废水立管必须分放在不同的小阴角")
+            bodies.append(body)
+            services.append(deepcopy(part))
+            selected[group] = slot["id"]
+            continue
         for part in slot["parts"]:
             body = Polygon(part["polygon"])
             size = site.sizes[part["type"]]
@@ -458,6 +584,8 @@ def apply(plan, catalog, selection):
         selected[group] = slot["id"]
     if len(selected) != catalog["maxGroups"]:
         raise ValueError(f"管线组合不完整，需选择 {catalog['maxGroups']} 组互不重叠的候选编号")
+    if site.recesses and catalog["options"]["flue"] and "flue" not in selected:
+        raise ValueError("请优先选择小阴角烟道")
     for part in services:
         if part["type"] in GROUPS["gas"] and part.get("polygon"):
             gap = round(_shape(part).distance(site.hob))

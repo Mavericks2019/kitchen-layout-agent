@@ -33,7 +33,7 @@ function dimension(a,b,v,offset,n,size) {
   return ret+txt(mid,label,size,'#53645e',550,`transform="rotate(${angle} ${mid[0]} ${mid[1]})"`);
 }
 
-function appliance(item,points) {
+function appliance(item,points,merged=false) {
   const [a,b,,d]=points;
   const matrix=[...vector(a,b).map(x=>x/100),...vector(a,d).map(x=>x/72),...a].join(' ');
   let body='<rect x="1" y="1" width="98" height="70" rx="4" fill="#f6faf9" stroke="#3a5c55" stroke-width="1.5"/>';
@@ -50,6 +50,8 @@ function appliance(item,points) {
   } else {
     body+='<rect x="5" y="4" width="90" height="55" rx="3" fill="#e1e8ea" stroke="#839797"/><path d="M1 60H99M50 60V70M40 65h5m10 0h5" stroke="#566d6c" stroke-width="2"/><path d="M50 18V46M38 25L62 39M62 25L38 39M46 21l4 4 4-4M46 43l4-4 4 4" stroke="#6c888e" stroke-width="2" fill="none"/>';
   }
+  // Keep the door edge visible below a sink or burner sharing this cabinet.
+  if(merged)body=`<g transform="translate(3 2) scale(.94 .91)">${body}</g>`;
   return `<g transform="matrix(${matrix})">${body}</g>`;
 }
 
@@ -79,7 +81,7 @@ function annotations(W,H,avoid,small) {
   return (p,label,color,radius,solid=false,hidden=false,outline=[])=>{
     const w=font*label.length+14,h=font+9;
     let best;
-    for(const gap of [9,24,44,68,96]) {
+    for(const gap of [9,24,44,68,96,128,164]) {
       for(let i=0;i<16;i++){
         const angle=i*Math.PI/8, dir=[Math.cos(angle),Math.sin(angle)];
         const pos=add(p,dir,gap+radius+Math.abs(dir[0])*w/2+Math.abs(dir[1])*h/2);
@@ -96,6 +98,9 @@ function annotations(W,H,avoid,small) {
           if(overlaps(mid,rect)) score+=16;
         }
         for(const leader of leaders) {
+          // Keep adjacent fixture labels readable even when both leaders
+          // are squeezed between the top of a corner and the toolbar.
+          if(overlaps(bounds,leader.bounds))score+=5000;
           if(crosses(p,end,leader.segment))score+=180;
           if(crossesBox([p,end],leader.bounds)||crossesBox(leader.segment,bounds))score+=400;
         }
@@ -120,12 +125,26 @@ function annotations(W,H,avoid,small) {
   };
 }
 
-// At a fixed screen pixel the viewing ray is (x+t, z-t, height+t).
-// Sweep from low to high. Within each height interval only vertical faces
-// need ordering, and their order depends on the *shared* projected x range.
+// The projection and the visibility tests share one orthographic camera.
+// One unit of projected vertical height stays one unit until the final fit.
 const COUNTER=850, SECTION=1150, FRIDGE=1900;
-const across=([x,z])=>.866*(x+z);
-const depth=([x,z])=>(x-z)*.5;
+const DEG=Math.PI/180;
+export const homeView={azimuth:45,elevation:Math.atan(1/Math.SQRT2)/DEG};
+export function orbit(azimuth,elevation){
+  return {azimuth:((azimuth%360)+360)%360,elevation:clamp(elevation,12,80)};
+}
+function cameraFor(view){
+  const {azimuth,elevation}=orbit(view.azimuth??homeView.azimuth,view.elevation??homeView.elevation);
+  const c=Math.cos(azimuth*DEG), s=Math.sin(azimuth*DEG);
+  const tilt=Math.tan(elevation*DEG);
+  // Preserve the original .866 / .5 drafting projection at the home angle.
+  const span=(.866/Math.sqrt(.75))/Math.cos(elevation*DEG);
+  return {
+    across:([x,z])=>(c*x+s*z)*span,
+    depth:([x,z])=>(s*x-c*z)*tilt,
+    ray:[s/tilt,-c/tilt],right:[c,s],span,tilt
+  };
+}
 const interpolate=(a,b,t)=>add(a,vector(a,b),t);
 const cross=([x,y],[u,v])=>x*v-y*u;
 function inside(poly,[x,y]){
@@ -153,17 +172,84 @@ function counterPieces(band,fridge) {
   return pieces;
 }
 
-function isoBodies(bands,items,services) {
+const PANEL='#925a28', DOOR='#216b60';
+const cornerLabel=c=>c.panel==='left'?'左封板':'右封板';
+// The front runs come from the planner. Project them back to the wall, but
+// hatch only the actual intersection, which can be narrower than the panel.
+function cornerFootprint(c,run){
+  const back=vector(c.polygon[3],c.polygon[0]);
+  const [a,b]=run;
+  return [add(a,back),add(b,back),b,a];
+}
+
+function cornerTop(c,project,h){
+  const screen=points=>points.map(p=>project(p,h));
+  const panel=screen(cornerFootprint(c,c.panelLine));
+  const door=screen(cornerFootprint(c,c.doorLine));
+  const junction=screen(c.junction);
+  const [a,b,d,e]=door;
+  let svg=polygon(door,'#b9dfcf',DOOR,1.2)+polygon(panel,'#f4dfbe',PANEL,1.2);
+  svg+=polygon(junction,'url(#junction)',PANEL,.95,'stroke-dasharray="4 2"');
+  svg+=line(panel[3],panel[2],PANEL,3)+line(e,d,DOOR,3);
+  if(!c.mergedWith){
+    const pair=c.openingWidth>600;
+    if(pair)svg+=line(midpoint(a,b),midpoint(e,d),DOOR,1,'stroke-dasharray="3 2"');
+    const u=interpolate(e,a,.11), v=interpolate(d,b,.11);
+    for(const t of pair?[.36,.64]:[.5]){
+      svg+=line(interpolate(u,v,t-.095),interpolate(u,v,t+.095),DOOR,2,'stroke-linecap="round"');
+    }
+  }
+  return svg;
+}
+
+// Only decorate front edges actually exposed by the adjoining cabinets. The
+// depth sorter still owns all visibility decisions, including partial occlusion.
+function cornerSide(c,p,q,project){
+  const axis=unit(vector(p,q)), span=length(vector(p,q));
+  function face(run,panel) {
+    if(run.some(a=>Math.abs(cross(vector(p,a),axis))>.05))return '';
+    const stations=run.map(a=>vector(p,a).reduce((s,x,i)=>s+x*axis[i],0));
+    const lo=Math.max(0,Math.min(...stations)), hi=Math.min(span,Math.max(...stations));
+    if(hi-lo<.1)return '';
+    const at=(t,h)=>project(add(p,axis,lo+t*(hi-lo)),h);
+    const color=panel?PANEL:DOOR;
+    let svg=polygon([at(0,85),at(1,85),at(1,790),at(0,790)],panel?'#dbb58a':'#91cbb7',color,1);
+    if(!panel) {
+      const pair=hi-lo>600;
+      if(pair)svg+=line(at(.5,85),at(.5,790),color,1);
+      for(const t of pair?[.36,.64]:[.5]){
+        svg+=line(at(t-.095,705),at(t+.095,705),color,2,'stroke-linecap="round"');
+      }
+    }
+    return svg;
+  }
+  const front=face(c.panelLine,true)+face(c.doorLine,false);
+  return front?`<g data-corner="${c.id}">${front}</g>`:'';
+}
+
+function isoBodies(bands,items,services,corners,{across,ray}) {
   const bodies=[];
   const fridge=items.find(i=>i.type==='fridge');
   for(const b of bands){
+    // Project inset fronts (e.g. a 580 mm cabinet under a 600 mm top) to the
+    // exposed counter face. Plan lines retain their actual installation depth.
+    const fronts=corners.filter(c=>c.band===b.id).map(c=>{
+      const inset=b.depth-c.depth;
+      if(!inset)return c;
+      const outward=p=>add(p,b.normal,inset);
+      return {...c,panelLine:c.panelLine.map(outward),doorLine:c.doorLine.map(outward)};
+    });
     for(const poly of counterPieces(b,fridge)){
-      bodies.push({kind:'band',id:b.id,poly,low:0,high:COUNTER});
+      bodies.push({kind:'band',id:b.id,poly,fronts,low:0,high:COUNTER});
     }
+  }
+  for(const corner of corners){
+    bodies.push({kind:'corner',id:corner.id,corner,poly:corner.polygon,
+      label:cornerLabel(corner),color:PANEL,low:COUNTER,high:COUNTER});
   }
   for(const item of items){
     const tall=item===fridge;
-    bodies.push({kind:'item',id:item.type,poly:item.polygon,item,
+    bodies.push({kind:'item',id:item.type,poly:item.polygon,item,merged:corners.some(c=>c.mergedWith===item.type),
       low:tall?0:COUNTER,high:tall?FRIDGE:COUNTER});
   }
   for(const s of services){
@@ -177,8 +263,18 @@ function isoBodies(bands,items,services) {
     }
     const onCounter=poly.every(p=>bands.some(b=>inside(b.polygon,interpolate(p,s.point,.001))));
     const rim=pipe&&poly.length?Math.max(...poly.map(p=>Math.abs(across(p)-across(s.point)))):0;
+    let high=poly.length?SECTION:COUNTER;
+    // A full-height shaft outside the kitchen can sit directly behind the
+    // fridge. Raise its cut plane only if the usual section is obscured.
+    if(s.zone==='recess'&&fridge&&s.height>=FRIDGE&&poly.length){
+      const sight=add(s.point,ray,FRIDGE-SECTION);
+      const edge=fridge.polygon;
+      if(inside(edge,sight)||edge.some((a,i)=>crosses(s.point,sight,[a,edge[(i+1)%edge.length]]))){
+        high=FRIDGE;
+      }
+    }
     bodies.push({kind:'service',id:s.type,poly,point:s.point,label,color,fill,pipe,rim,
-      low:s.type==='gasMeter'||onCounter?COUNTER:0,high:poly.length?SECTION:COUNTER});
+      low:s.type==='gasMeter'||onCounter?COUNTER:0,high});
   }
   return bodies.sort((a,b)=>a.kind.localeCompare(b.kind)||a.id.localeCompare(b.id));
 }
@@ -186,7 +282,7 @@ function isoBodies(bands,items,services) {
 // Intersect a footprint edge with the other active solids. Neighbouring
 // cabinets often occupy the same corner. Neither interior panels nor shared
 // boundaries belong to the outside of the assembled cabinetry.
-function exposedEdges(bodies){
+function exposedEdges(bodies,{across,depth}){
   const edges=[];
   for(const [index,body] of bodies.entries()){
     const {poly}=body, others=bodies.filter(b=>b!==body);
@@ -228,7 +324,7 @@ function exposedEdges(bodies){
       function emit(lo,hi){
         const p=interpolate(a,b,lo), q=interpolate(a,b,hi);
         const u=across(p), v=across(q);
-        edges.push({body,i,p,q,front:(v-u)*sign>1e-6,
+        edges.push({body,i,p,q,outward,front:(v-u)*sign>1e-6,
           left:Math.min(u,v),right:Math.max(u,v),
           at:x=>depth(p)+(depth(q)-depth(p))*(x-u)/(v-u)});
       }
@@ -258,23 +354,27 @@ function orderedSides(edges) {
   return sorted;
 }
 
-function isoSide(edge,low,high,project) {
+function isoSide(edge,low,high,project,{across,right}) {
   const {p,q,body,i}=edge;
   const a=project(p,low), b=project(q,low), c=project(q,high), d=project(p,high);
-  const side=(c[0]-d[0])*(c[1]-d[1])<0;
+  // Soft key light from screen left. Use the world normal, including each
+  // facet on round pipes, so lighting changes continuously through a turn.
+  const [nx,nz]=edge.outward;
+  const light=clamp(.5-.48*(nx*right[0]+nz*right[1])-.12*nz,0,1);
   const quad=[a,b,c,d];
   if(body.kind==='service'){
     const {color,fill,pipe,rim}=body;
     const silhouette=pt=>!pipe||Math.abs(across(pt)-across(body.point))>=rim-.001;
     let svg=polygon(quad,fill,fill,1);
-    if(!pipe)svg+=polygon(quad,color,'none',0,`opacity="${side ? .18 : .08}"`);
+    svg+=polygon(quad,color,'none',0,`opacity="${(.24-.21*light).toFixed(3)}"`);
     if(low===body.low)svg+=line(a,b,color,.9);
     if(silhouette(p))svg+=line(a,d,color,1);
     if(silhouette(q))svg+=line(b,c,color,1);
     return svg;
   }
   const tall=body.kind==='item';
-  const fill=tall?(side?'#bdcacc':'#dbe5e6'):(side?'#85b69f':'#a6d5bb');
+  const shade=(dark,bright)=>'rgb('+dark.map((v,k)=>Math.round(v+(bright[k]-v)*light)).join(',')+')';
+  const fill=tall?shade([161,180,185],[229,238,239]):shade([102,155,136],[184,225,199]);
   const border=tall?'#657e81':'#587e6f';
   let svg=polygon(quad,fill,fill,1);
   if(low===0){
@@ -289,24 +389,54 @@ function isoSide(edge,low,high,project) {
       svg+=line(project(handle,1210),project(handle,1610),border,2,'stroke-linecap="round"');
     }
   }else{
-    const count=Math.max(1,Math.round(length(vector(p,q))/600));
+    svg+=polygon(quad,'url(#cabinetLight)');
+    const count=i===2?Math.max(1,Math.round(length(vector(p,q))/600)):1;
     for(let k=1;k<count;k++){
       const x=interpolate(p,q,k/count);
       svg+=line(project(x,85),project(x,790),'#628777',.8);
     }
-    svg+=line(project(p,790),project(q,790),'#729584',1);
+    svg+=polygon([project(p,790),project(q,790),c,d],shade([165,193,181],[222,238,229]),border,.7);
+    svg+=line(project(p,776),project(q,776),'#214c42',1.6,'opacity=".28"');
+    for(const c of body.fronts)svg+=cornerSide(c,p,q,project);
+  }
+  return svg;
+}
+
+// Keep the floor grid in world space and clip soft contact shadows to the room.
+function isoFloor(floor,bodies,project,moving){
+  const origin=project([0,0]);
+  const matrix=[...vector(origin,project([1,0])),...vector(origin,project([0,1])),...origin];
+  const bases=bodies.filter(b=>!b.low&&b.poly.length);
+  let svg=`<defs>
+    <pattern id="isoTile" width="600" height="600" patternUnits="userSpaceOnUse" patternTransform="matrix(${matrix.join(' ')})">
+      <path d="M0 600V0H600" fill="none" stroke="#dde5df" stroke-width="12"/>
+    </pattern>
+    <linearGradient id="cabinetLight" x1="0" x2="0" y1="0" y2="1">
+      <stop stop-color="#fff" stop-opacity=".12"/><stop offset=".52" stop-color="#fff" stop-opacity="0"/>
+      <stop offset="1" stop-color="#0e4338" stop-opacity=".13"/>
+    </linearGradient>
+    <clipPath id="floorClip">${polygon(floor,'white')}</clipPath>
+    <filter id="contact" x="-35%" y="-45%" width="170%" height="190%"><feGaussianBlur stdDeviation="4"/></filter>
+  </defs>`+polygon(floor,'url(#isoTile)');
+  if(!moving&&bases.length){
+    svg+='<g clip-path="url(#floorClip)" pointer-events="none"><g filter="url(#contact)" opacity=".22">';
+    for(const b of bases){
+      svg+=polygon(b.poly.map(p=>project(p)),'#203b33','#203b33',7,'stroke-linejoin="round"');
+    }
+    svg+='</g></g>';
   }
   return svg;
 }
 
 function isoCap(body,points,project,striped) {
+  if(body.kind==='corner')return cornerTop(body.corner,project,body.high);
   if(body.kind==='band'){
     return polygon(points,striped?'#bce6d0':'#deeee3',striped?'#2c9472':'#deeee3',1)+
       (striped?polygon(points,'url(#stripe)'):'');
   }
   if(body.kind==='item'){
     const shell=body.id==='fridge'?polygon(points,'#e9f0f0','#657e81',1.4):'';
-    return shell+appliance(body.item,points);
+    return shell+appliance(body.item,points,body.merged);
   }
   const {color,fill,id}=body, p=project(body.point,body.high);
   if(!points.length)return chip(p,10,10,fill,5,color);
@@ -316,16 +446,16 @@ function isoCap(body,points,project,striped) {
   return svg;
 }
 
-function isoScene(bodies,project,labels,striped,W,H,small,avoid){
+function isoScene(bodies,project,labels,striped,W,H,small,avoid,camera){
   let svg='';
   const faces=[], marks=[];
   function group(body,content){
     return `<g data-${body.kind}="${body.id}">${content}</g>`;
   }
   for(const [low,high] of [[0,COUNTER],[COUNTER,SECTION],[SECTION,FRIDGE]]){
-    const edges=exposedEdges(bodies.filter(b=>b.low<=low&&b.high>=high));
+    const edges=exposedEdges(bodies.filter(b=>b.low<=low&&b.high>=high),camera);
     for(const edge of orderedSides(edges)){
-      svg+=group(edge.body,isoSide(edge,low,high,project));
+      svg+=group(edge.body,isoSide(edge,low,high,project,camera));
       const {p,q}=edge;
       faces.push([project(p,low),project(q,low),project(q,high),project(p,high)]);
     }
@@ -334,10 +464,11 @@ function isoScene(bodies,project,labels,striped,W,H,small,avoid){
       svg+=group(body,isoCap(body,points,project,striped));
       if(points.length)faces.push(points);
       if(labels&&body.kind!=='band'){
-        const p=body.point?project(body.point,high):center(points);
+        const cap=body.corner?cornerFootprint(body.corner,body.corner.panelLine).map(q=>project(q,high)):points;
+        const p=body.point?project(body.point,high):center(cap);
         const bottom=body.poly.map(q=>project(q,body.low));
         avoid.push(points.length?extent([...points,...bottom],1):box(p,12,12));
-        marks.push({body,p,points,from:faces.length});
+        marks.push({body,p,points:cap,from:faces.length});
       }
     }
     if(high===COUNTER&&!striped){
@@ -350,6 +481,7 @@ function isoScene(bodies,project,labels,striped,W,H,small,avoid){
   // Labels stay clickable even when a tall appliance hides a fixture.
   // Prefer a visible point on the cap, otherwise use a dashed leader.
   const annotate=annotations(W,H,avoid,small);
+  marks.sort((a,b)=>Number(!!a.body.corner)-Number(!!b.body.corner));
   for(const {body,p,points,from} of marks){
     const anchors=[p,...points.map(q=>interpolate(p,q,.73))];
     const blockers=faces.slice(from);
@@ -384,9 +516,8 @@ function serviceMark(service,project,scale,small) {
   return {type,p,svg,label,color,radius,outline:top};
 }
 
-function serviceLayer(services,project,labels,scale,avoid,W,H,small) {
+function serviceLayer(services,project,labels,scale,avoid,small,annotate) {
   const marks=services.map(s=>serviceMark(s,project,scale,small));
-  const annotate=annotations(W,H,avoid,small);
   let svg='', routeLabel=null;
   const route=services.find(s=>s.type==='waste')?.route;
   if(route?.length>1) {
@@ -443,6 +574,7 @@ export function draw(room,plan,view,W,H) {
   const topDoor=room.doors.some(d=>d.line.every(p=>Math.abs(p[1]-T)<3));
   const h=iso?COUNTER:0;
   const bands=plan?.bands||[], items=plan?.items||[];
+  const corners=view.corners===false?[]:(plan?.cornerCabinets||[]);
   const services=[];
   if(view.services!==false){
     for(const s of [...(plan?.services||[]),...(room.fixedServices||[])]){
@@ -450,22 +582,34 @@ export function draw(room,plan,view,W,H) {
       if(!services.some(v=>v.type===s.type&&length(vector(v.point,s.point))<2))services.push(s);
     }
   }
-  const bodies=iso?isoBodies(bands,items,services):[];
-  // Fit actual projected extremes. A fridge at the back can be taller on
-  // screen than a much wider kitchen with the same fridge at the front.
-  const envelope=iso?room.outline.map(p=>[across(p),depth(p)]):[];
-  for(const body of bodies){
-    for(const p of body.poly.length?body.poly:[body.point]){
-      envelope.push([across(p),depth(p)-body.high]);
+  const camera=iso?cameraFor(view):null;
+  const bodies=iso?isoBodies(bands,items,services,corners,camera):[];
+  const recesses=services.filter(s=>s.zone==='recess'&&s.recessPolygon?.length>=3);
+  // Fit the swept radius of each height level. A full turn keeps the same
+  // pivot and zoom, even when the tallest appliance changes sides.
+  const ground=[...room.outline,...recesses.flatMap(s=>s.recessPolygon)];
+  let [x0,y0,x1,y1]=extent(ground);
+  if(iso){
+    const radius=p=>Math.hypot(p[0]-cx,p[1]-cz);
+    const origin=[cx,cz];
+    let r=Math.max(...ground.map(radius)), top=r*camera.tilt;
+    for(const body of bodies){
+      const reach=Math.max(...(body.poly.length?body.poly:[body.point]).map(radius));
+      r=Math.max(r,reach);
+      top=Math.max(top,reach*camera.tilt+body.high);
     }
+    x0=camera.across(origin)-r*camera.span;
+    x1=camera.across(origin)+r*camera.span;
+    y0=camera.depth(origin)-top;
+    y1=camera.depth(origin)+r*camera.tilt;
   }
-  const [x0,y0,x1,y1]=iso?extent(envelope):[0,0,room.width,room.height];
   const bounds=[x1-x0,y1-y0];
   const margin=small?44:66, vert=small?64:81;
   const scale=Math.max(.001,Math.min((W-margin*2)/bounds[0],(H-vert*2-(dims&&!iso?margin:0))/bounds[1]));
   const wall=clamp(scale*110,6,17);
   function project([x,z],elevation=0) {
-    const p=iso?[across([x,z])-(x0+x1)/2,depth([x,z])-elevation-(y0+y1)/2]:[x-cx,cz-z];
+    const p=iso?[camera.across([x,z])-(x0+x1)/2,camera.depth([x,z])-elevation-(y0+y1)/2]:
+      [x-(x0+x1)/2,(y0+y1)/2-z];
     return [W/2+p[0]*scale-(dims&&!iso?margin*.16*(rightDoor?-1:1):0),
             H/2+p[1]*scale+(dims&&!iso?margin*.26*(topDoor?-1:1):0)];
   }
@@ -478,12 +622,21 @@ export function draw(room,plan,view,W,H) {
     <defs>
       <pattern id="tile" width="${tile}" height="${tile}" patternUnits="userSpaceOnUse" x="${project([L,T])[0]}" y="${project([L,T])[1]}"><path d="M0 ${tile}V0H${tile}" fill="none" stroke="#e7ebe9" stroke-width="1.3"/></pattern>
       <pattern id="stripe" width="8" height="8" patternUnits="userSpaceOnUse"><path d="M-1 1L1 -1M0 8L8 0M7 9L9 7" stroke="#459b7a" stroke-opacity=".32" stroke-width="1"/></pattern>
+      <pattern id="junction" width="7" height="7" patternUnits="userSpaceOnUse"><path d="M-1 1L1 -1M0 7L7 0M6 8L8 6" stroke="${PANEL}" stroke-opacity=".46" stroke-width="1.3"/></pattern>
       <filter id="shadow" x="-25%" y="-25%" width="150%" height="160%"><feDropShadow dx="1" dy="5" stdDeviation="7" flood-color="#1c382d" flood-opacity=".13"/></filter>
     </defs>
     <g transform="translate(${W/2+view.x} ${H/2+view.y}) scale(${view.zoom}) translate(${-W/2} ${-H/2})">`;
-  svg+=polygon(floor,'#fff','#394744',wall*2,'filter="url(#shadow)" stroke-linejoin="miter"');
+  // Paint a faint recess footprint beneath the original walls. Do not
+  // extend the room contour, its dimensions, or the tiled floor.
+  if(!iso)for(const s of recesses){
+    const points=s.recessPolygon.map(p=>project(p));
+    const color=serviceStyle[s.type][1], id=/^R\d+$/.test(s.recessId)?s.recessId:s.type;
+    svg+=polygon(points,color,color,1.2,`data-recess="${id}" pointer-events="none" fill-opacity=".06" stroke-opacity=".5" stroke-dasharray="4 3"`);
+    avoid.push(extent(points));
+  }
+  svg+=polygon(floor,'#fff','#394744',wall*2,view.moving?'':'filter="url(#shadow)" stroke-linejoin="miter"');
   svg+=polygon(floor,'#fefefd');
-  if(!iso)svg+=polygon(floor,'url(#tile)');
+  svg+=iso?isoFloor(floor,bodies,project,view.moving):polygon(floor,'url(#tile)');
   const doorAreas=room.doors.map(d=>JSON.stringify(d.sweep));
   for(const obs of room.obstacles) {
     const door=doorAreas.includes(JSON.stringify(obs));
@@ -501,8 +654,10 @@ export function draw(room,plan,view,W,H) {
     const [a,b]=opening.line.map(p=>project(p));
     const mid=midpoint(a,b);
     const dir=unit(vector(a,b));
-    const normal=opening.sweep ? unit(vector(mid,center(opening.sweep.map(p=>project(p))))) :
-      add([0,0],[-dir[1],dir[0]],(W/2-mid[0])*(-dir[1])+(H/2-mid[1])*dir[0]>0?1:-1);
+    const [u,v]=unit(vector(...opening.line));
+    const probe=add(midpoint(...opening.line),[-v,u],10);
+    const inward=inside(room.outline,probe)?1:-1;
+    const normal=add([0,0],[dir[1],-dir[0]],inward);
     const outer=-wall-1;
     const rect=[add(a,normal,1),add(b,normal,1),add(b,normal,outer),add(a,normal,outer)];
     if(!opening.sweep){
@@ -527,10 +682,14 @@ export function draw(room,plan,view,W,H) {
   }
   if(iso){
     svg+=`<g data-iso-scale="${scale}" data-iso-origin="${project([0,0]).join(',')}">`;
-    svg+=isoScene(bodies,project,labels,!items.length,W,H,small,avoid)+'</g>';
+    svg+=isoScene(bodies,project,labels,!items.length,W,H,small,avoid,camera)+'</g>';
   }else for(const b of bands){
     const p=b.polygon.map(v=>project(v));
     svg+=`<g data-band="${b.id}">${polygon(p,items.length?'#deeee3':'#bce6d0','#2c9472',1.6)}${items.length?'':polygon(p,'url(#stripe)')}</g>`;
+  }
+  if(!iso)for(const c of corners){
+    svg+=`<g data-corner="${c.id}">${cornerTop(c,project,0)}</g>`;
+    avoid.push(extent(c.polygon.map(q=>project(q))));
   }
   const badgeSize=small?22:27;
   if(labels&&!iso&&room.outline.length===4&&scale*Math.min(room.height,room.width)>200) {
@@ -553,7 +712,7 @@ export function draw(room,plan,view,W,H) {
   if(!iso)for(const i of [...items].sort((a,b)=>center(b.polygon)[1]-center(a.polygon)[1])){
     const points=i.polygon.map(p=>project(p));
     svg+=`<g data-item="${i.type}">`;
-    svg+=appliance(i,points);
+    svg+=appliance(i,points,corners.some(c=>c.mergedWith===i.type));
     avoid.push(extent(points));
     if(labels) {
       const c=center(points);
@@ -568,12 +727,18 @@ export function draw(room,plan,view,W,H) {
     avoid.push(box(pos,font*3+10,font+9));
     svg+=chip(pos,font*3+10,font+9,'#605e58',5)+txt(pos,'电器柜',font-1,'#fff',550);
   }
+  const annotate=annotations(W,H,avoid,small);
   if(view.services!==false){
     for(const u of room.utilities||[]){
       if(!u.point||services.some(s=>length(vector(s.point,u.point))<2))continue;
       svg+=chip(project(u.point,h),10,10,'#eeaa4c',5,'#765119');
     }
-    if(!iso)svg+=serviceLayer(services,project,labels,scale,avoid,W,H,small);
+    if(!iso)svg+=serviceLayer(services,project,labels,scale,avoid,small,annotate);
+  }
+  if(!iso&&labels)for(const c of corners){
+    const panel=cornerFootprint(c,c.panelLine).map(q=>project(q));
+    const note=annotate(center(panel),cornerLabel(c),PANEL,0,false,false,panel);
+    svg+=`<g data-corner="${c.id}">${note}</g>`;
   }
   return svg+'</g></svg>';
 }

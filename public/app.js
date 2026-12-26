@@ -1,4 +1,4 @@
-import { draw, thumbnail } from './drawing.js';
+import { draw, thumbnail, homeView, orbit } from './drawing.js';
 
 const paths={
   folder:'M3 6Q3 4 5 4H10L13 7H19Q21 7 21 9V18Q21 20 19 20H5Q3 20 3 18ZM3 10H21',
@@ -10,6 +10,8 @@ const paths={
   undo:'M9 5L3 10L9 15M4 10H15C20 10 21 14 21 19',redo:'M15 5L21 10L15 15M20 10H9C4 10 3 14 3 19',
   plan:'M4 3H20Q21 3 21 4V20Q21 21 20 21H4Q3 21 3 20V4Q3 3 4 3ZM3 12H10V3M10 12H13M17 12H21M10 17V21',
   cube:'M12 2L21 7V17L12 22L3 17V7ZM3 7L12 12L21 7M12 12V22',
+  rotateLeft:'M3 5V11H9M3 11A9 9 0 1 1 6 19',
+  rotateRight:'M21 5V11H15M21 11A9 9 0 1 0 18 19',
   layers:'M2 8L12 3L22 8L12 13ZM2 12L12 17L22 12M2 16L12 21L22 16',
   plus:'M5 12H19M12 5V19',minus:'M5 12H19',fit:'M8 3H3V8M16 3H21V8M3 16V21H8M16 21H21V16',
   star:'M10 3Q11 12 19 13Q11 14 10 22Q9 14 1 13Q9 12 10 3ZM19 1V8M15.5 4.5H22.5',
@@ -30,11 +32,14 @@ all('[data-i]').forEach(el=>el.innerHTML=symbol(el.dataset.i));
 const esc=s=>String(s??'').replace(/[<>&"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const mm=n=>Math.round(n).toLocaleString('en-US');
 const size=(w,h)=>`${mm(w)} × ${mm(h)} mm`;
-const names={example:'DeepSeek 示例',room:'户型输入',manual:'手动调整'};
+const names={example:'DeepSeek 示例',room:'户型输入',manual:'手动调整',geometry:'几何校验'};
 const first='先分析厨房，推荐三套不同的布置带方案，暂不摆放设备。';
 const serviceNames={flue:'烟道',gasPipe:'燃气管',gasMeter:'燃气表',waste:'废水立管'};
-const servicePrompt='保留设备和原图点位。烟道、燃气管表和废水立管优先放在两条已选布置带的交集，其次沿已选布置带靠墙的后沿摆放。燃气管表一起放，尽量远离灶台，烟道尽量靠近灶台。废水立管无需靠近水槽，排水全程避开灶台、电器和电器柜。';
+const cornerPrompt='保留布置带、设备和管线。转角矮柜的封板靠转角，实际净伸出至少 300 mm，不足时与同带紧邻的水槽或灶台合并。为封板区的管线留位。';
+const stageLabels={bands:'生成布置带',items:'摆放设备',services:'布置管线',corners:'布置转角矮柜'};
+const servicePrompt='保留设备和原图点位。有一个小阴角就把烟道放进去，厨房内不再放烟道。有两个则分别放烟道和废水立管。室内点位优先放在两条布置带的交集，其次沿布置带靠墙的后沿摆放。燃气管表一起放，尽量远离灶台，烟道尽量靠近灶台。废水立管无需靠近水槽，排水全程避开灶台、电器和电器柜。';
 function serviceZone(entry){
+  if(entry.zone==='recess')return '小阴角 '+entry.recessId+(entry.fixed?' · 原图':'');
   if(entry.fixed)return '原图';
   if(entry.zone==='junction')return entry.bandIds.join('×')+' 转角';
   if(entry.zone==='backEdge')return entry.bandIds[0]+' 带靠墙边';
@@ -51,6 +56,7 @@ const routeLabel=provider=>modelName(requestedModel(provider))+' · '+routeNames
 // An existing version keeps its recorded model even when the next request changes providers.
 function sourceName(version){
   if(!version)return '尚未生成';
+  if(version.source==='reference')return '旧版参考';
   if(version.source!=='ai')return names[version.source]||'本地方案';
   const trace=version.trace;
   return modelName(trace?.model||trace?.requestedModel||requestedModel(trace?.provider));
@@ -97,8 +103,11 @@ const fridgeRequests={
 };
 const now=()=>versions[cursor], plan=()=>now()?.plan, hasItems=()=>!!plan()?.items.length;
 const hasServices=()=>Array.isArray(plan()?.services);
+// An empty cabinet list is also a completed geometry check.
+const hasCorners=()=>Array.isArray(plan()?.cornerCabinets);
+const currentStage=()=>hasCorners()?'corners':hasServices()?'services':hasItems()?'items':'bands';
 const modeChanged=()=>hasItems()&&fridgeMode!==(now().fridgeMode||'auto');
-const view={x:0,y:0,zoom:1,iso:false};
+const view={x:0,y:0,zoom:1,iso:false,...homeView};
 const canvas=$('drawing');
 function notice(text) {
   $('toast').textContent=text;
@@ -120,7 +129,8 @@ function controls() {
   $('export').disabled=!plan();
   $('step1').disabled=busy||!hasItems();
   $('step2').disabled=busy||(hasItems()&&!hasServices())||!plan()?.bands.length;
-  $('step3').disabled=busy||!hasItems()||hasServices()||modeChanged();
+  $('step3').disabled=busy||!hasItems()||(hasServices()&&!hasCorners())||modeChanged();
+  $('step4').disabled=busy||!hasServices()||hasCorners();
   $('next').disabled=busy||!room?.bands.length;
   $('generate').disabled=busy||!room?.bands.length;
 }
@@ -132,9 +142,13 @@ async function api(path,data){
 }
 function paint(){
   if(!room) return;
-  for(const id of ['dims','labels','candidates','clearance','services'])view[id]=$(id).checked;
-  canvas.setAttribute('aria-label',view.iso?'厨房轴测图':'厨房平面图');
-  canvas.innerHTML=draw(room,plan(),view,canvas.clientWidth,canvas.clientHeight);
+  for(const id of ['dims','labels','candidates','clearance','services','corners'])view[id]=$(id).checked;
+  canvas.setAttribute('aria-label',view.iso?'厨房轴测图，拖动或按方向键旋转，按住 Shift 拖动平移，Home 重置视角':'厨房平面图');
+  const moving=drag?.rotate&&drag.moved;
+  $('angles').hidden=!moving;
+  $('orbitTip').hidden=!!moving;
+  if(moving)$('angles').textContent=`方位 ${Math.round(view.azimuth)%360}° · 俯角 ${Math.round(view.elevation)}°`;
+  canvas.innerHTML=draw(room,plan(),moving?{...view,labels:false,moving:true}:view,canvas.clientWidth,canvas.clientHeight);
   $('zoom').textContent=Math.round(view.zoom*100)+'%';
   $('hover').hidden=true;
 }
@@ -144,6 +158,7 @@ function decision(p) {
   if(!p)return {};
   return {bands:p.bands.map(({id,start,end})=>({id,start,end})),
     ...(p.serviceChoices?{serviceChoices:p.serviceChoices}:{}),
+    ...(p.cornerChoices?{cornerChoices:p.cornerChoices}:{}),
     placements:p.items.length?Object.fromEntries(p.items.map(({type,band,offset,width})=>[type,{band,offset,width}])):null};
 }
 function messages(){
@@ -171,9 +186,11 @@ async function load(inputData,index=0,example=false) {
       for(const turn of data.example)versions.push(makeVersion(turn,versions.at(-1)));
       cursor=versions.length-1;
       fridgeMode=now().fridgeMode||'auto';
+      if(hasServices())$('services').checked=true;
+      if(hasCorners())$('corners').checked=true;
       status(); render();
     }else store({...data.result,user:data.result.source==='example'?first:''});
-    fit();
+    resetView();
   } catch(e) {
     notice(e.message);
     if(!room) status(e.message,'error');
@@ -208,26 +225,52 @@ function selectVersion(i) {
   if(busy||i<0||i>=versions.length)return;
   cursor=i; fridgeMode=now().fridgeMode||'auto'; $('modal').close(); status(); render();
 }
-function updateFridge(){
+function updateActions(){
   $('fridgeSetting').hidden=!smallKitchen||hasServices();
   all('[data-fridge]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.fridge===fridgeMode)));
   const hasFridge=plan()?.items.some(i=>i.type==='fridge');
   const changed=modeChanged();
-  $('rearrange').hidden=!hasItems()||hasServices()||changed;
-  $('next').innerHTML=!plan()?icon('star')+'生成多套布置带方案':
-    hasServices()?'重新布置管线'+icon('redo'):changed?'按新设置摆放设备'+icon('redo'):
-    hasItems()?'布置管线'+icon('arrow'):'确认布置带，摆放设备'+icon('arrow');
   const tip=fridgeMode==='omit'||(!hasFridge&&fridgeMode==='auto')?'灶台远离门口':'冰箱靠入口';
-  const arr=hasServices()?['烟道换个角','管表远离灶台','废水立管换角']:hasItems()?['水槽靠窗',tip,'加大备餐区']:!plan()?['优先 L 型','增加备餐台面','入口留宽一些']:
-    [plan().shape==='L 型'?'改成 U 型':'改成 L 型','只选最长边','门边多留空间'];
-  $('suggest').innerHTML=arr.map(s=>`<button>${s}</button>`).join('');
-  $('prompt').placeholder=hasServices()?'调整管线，例如“烟道优先右上角”':hasItems()?(smallKitchen?'描述调整要求，例如“水槽往窗边移”':'描述调整要求，例如“把冰箱移到入口附近”'):
-    plan()?'说说你想怎么调整布置带…':'输入布置偏好，例如“给我两套 L 型方案”';
+  let secondary='', primary, prompts, placeholder;
+  switch(currentStage()){
+    case 'corners': {
+      const id=plan().cornerCabinets[0]?.id;
+      secondary='返回管线';
+      primary='重新布置转角矮柜'+icon('redo');
+      prompts=id?[id+' 换个朝向','加宽净开口','优先独立成柜']:[];
+      placeholder=id?`调整转角矮柜，例如“${id} 改用右封板”`:'暂无可用转角，可返回前面的步骤调整布局';
+      break;
+    }
+    case 'services': {
+      secondary='重新布置管线';
+      primary='布置转角矮柜'+icon('arrow');
+      const recess=plan().services.some(s=>s.zone==='recess');
+      prompts=[recess?'管表靠墙角':'烟道换个角','管表远离灶台','废水立管换角'];
+      placeholder=recess?'调整管线，例如“把燃气管表移到右下角”':'调整管线，例如“烟道优先右上角”';
+      break;
+    }
+    case 'items':
+      secondary=changed?'':'重新摆放设备';
+      primary=changed?'按新设置摆放设备'+icon('redo'):'布置管线'+icon('arrow');
+      prompts=['水槽靠窗',tip,'加大备餐区'];
+      placeholder=smallKitchen?'描述调整要求，例如“水槽往窗边移”':'描述调整要求，例如“把冰箱移到入口附近”';
+      break;
+    default:
+      primary=plan()?'确认布置带，摆放设备'+icon('arrow'):icon('star')+'生成多套布置带方案';
+      prompts=plan()?[plan().shape==='L 型'?'改成 U 型':'改成 L 型','只选最长边','门边多留空间']:
+        ['优先 L 型','增加备餐台面','入口留宽一些'];
+      placeholder=plan()?'说说你想怎么调整布置带…':'输入布置偏好，例如“给我两套 L 型方案”';
+  }
+  $('rearrange').hidden=!secondary;
+  $('rearrange').textContent=secondary;
+  $('next').innerHTML=primary;
+  $('suggest').innerHTML=prompts.map(s=>`<button>${esc(s)}</button>`).join('');
+  $('prompt').placeholder=placeholder;
 }
 all('[data-fridge]').forEach(b=>b.onclick=()=>{
   if(busy||!smallKitchen)return;
   fridgeMode=b.dataset.fridge;
-  updateFridge();
+  updateActions();
   controls();
   notice((hasItems()?'下次摆放时生效。':'')+fridgeRequests[fridgeMode]);
 });
@@ -262,32 +305,67 @@ $('variantList').onclick=e=>{
   store({...next,variants,user:`选择方案 ${i+1}，${next.plan.shape}，使用 ${next.plan.bands.map(b=>b.id).join('、')} 带。`});
   $('variantList').children[i]?.focus({preventScroll:true});
 };
+function renderSteps(){
+  const step=hasCorners()?4:hasServices()?3:hasItems()?2:1;
+  for(let i=1;i<=4;i++){
+    const button=$('step'+i);
+    button.classList.toggle('selected',step===i);
+    button.classList.toggle('complete',i<step);
+    if(step===i)button.setAttribute('aria-current','step');
+    else button.removeAttribute('aria-current');
+    button.querySelector('b').innerHTML=i<step?symbol('check'):String(i);
+  }
+  $('step1').title=step>1?'返回布置带，保留当前版本记录':'当前阶段';
+  $('step2').title=step>2?'返回已确认的设备布局':step===2?'当前阶段':'确认布置带并摆放设备';
+  $('step3').title=step>3?'返回管线，调整后可重新布置转角矮柜':step===3?'当前阶段':
+    step<2?'请先摆放设备':modeChanged()?'请先应用冰箱设置':'选择管线位置';
+  $('step4').title=step===4?'当前阶段':step===3?'保留当前管线，布置转角矮柜':'请先布置管线';
+}
+const opening=c=>Number(c.openingWidth.toFixed(2));
+const mergeName=kind=>({sink:'水槽',cooktop:'灶台'})[kind];
+function cornerRow(c){
+  const details=[c.bandIds.join(' × '),c.partial?'局部交叠':'',mergeName(c.mergedWith)?'合并'+mergeName(c.mergedWith):''];
+  return `<button class="choice corner" data-corner="${esc(c.id)}">
+    <span class="key">${esc(c.id)}</span>
+    <span class="corner-text">${esc(c.name)}<small>${esc(details.filter(Boolean).join(' · '))}</small></span>
+    <span class="spacer"></span><strong>净开口 ${opening(c)} mm</strong>${icon('info')}</button>`;
+}
+function renderServices(p){
+  const services=Object.entries(serviceNames).map(([key,name])=>{
+    const entry=p.services.find(s=>s.type===key);
+    return `<button class="choice service" data-service="${key}"><span class="swatch"></span>${name}
+      <span class="spacer"></span><strong>${entry?esc(entry.location||'已有位置')+' · '+esc(serviceZone(entry)):'待核查'}</strong>${icon('info')}</button>`;
+  }).join('');
+  const route=p.services.find(s=>s.type==='waste')?.route;
+  $('serviceNote').textContent=(route?.length?'蓝色点划线为排水路径，沿线不得放置灶台、电器或电器柜。':'')+'建议点位需现场复核。';
+  if(!hasCorners()){
+    $('choices').innerHTML=services;
+    return;
+  }
+  const corners=p.cornerCabinets;
+  $('choices').innerHTML=corners.map(cornerRow).join('')+
+    `<details class="pipe-list"><summary>管线位置 · ${p.services.length} 处</summary>${services}</details>`;
+  if(!corners.length)return;
+  const reserved=corners.filter(c=>c.reservedServices?.length)
+    .map(c=>`${c.id} 封板区需为${c.reservedServices.join('、')}留位。`);
+  $('cornerNote').hidden=false;
+  $('cornerNote').innerHTML=`<div><span>封板</span><span>柜门</span>独立柜净伸出 ≥ 300 mm</div>${esc(reserved.join(''))}`;
+}
 function render(){
   renderVariants();
   paint();
   const v=now(), p=plan(), items=hasItems(), selected=p?.bands||[];
-  $('step1').classList.toggle('selected',!items);
-  $('step2').classList.toggle('selected',items&&!hasServices());
-  $('step3').classList.toggle('selected',hasServices());
-  $('step1').querySelector('b').innerHTML=items?symbol('check'):'1';
-  $('step1').title=items?'返回布置带，保留当前版本记录':'当前阶段';
-  $('step2').querySelector('b').innerHTML=hasServices()?symbol('check'):'2';
-  $('step2').title=hasServices()?'返回已确认的设备布局':items?'当前阶段':'确认布置带并摆放设备';
-  $('step3').title=hasServices()?'当前阶段':!items?'请先摆放设备':modeChanged()?'请先应用冰箱设置':'选择管线位置';
+  renderSteps();
   $('metrics').innerHTML=`<span>${icon('fit')}${room.area.toFixed(2)} m²</span><span>${icon('door')}${room.doors.length} 门</span><span>${icon('window')}${room.windows.length} 窗</span>`;
   $('summary').textContent=v.summary;
   const mine=v.showUser?`<p class="mine">${esc(v.user)}</p>`:'';
-  const title=hasServices()?'管线位置示意':items?'设备布局'+(smallKitchen?(p.items.some(i=>i.type==='fridge')?' · 含冰箱':' · 无冰箱'):''):(p?.shape||'厨房')+'布置带';
+  const title=hasCorners()?`转角矮柜 · ${p.cornerCabinets.length} 个`:hasServices()?'管线位置示意':
+    items?'设备布局'+(smallKitchen?(p.items.some(i=>i.type==='fridge')?' · 含冰箱':' · 无冰箱'):''):(p?.shape||'厨房')+'布置带';
   $('reply').innerHTML=`${mine}<div class="section-title">${esc(title)}<span class="source">${esc(sourceName(v))} · V${cursor+1}</span></div><p>${esc(v.reason)}</p>`;
   $('serviceNote').hidden=!hasServices();
+  $('cornerNote').hidden=true;
   if(hasServices()){
-    $('choices').innerHTML=Object.entries(serviceNames).map(([key,name])=>{
-      const entry=p.services.find(s=>s.type===key);
-      return `<button class="choice service" data-service="${key}"><span class="swatch"></span>${name}
-        <span class="spacer"></span><strong>${entry?esc(entry.location||'已有位置')+' · '+esc(serviceZone(entry)):'待核查'}</strong>${icon('info')}</button>`;
-    }).join('');
-    const route=p.services.find(s=>s.type==='waste')?.route;
-    $('serviceNote').textContent=(route?.length?'蓝色点划线为排水路径，沿线不得放置灶台、电器或电器柜。':'')+'建议点位需现场复核。';
+    renderServices(p);
   }else if(items){
     $('choices').innerHTML=p.items.map(i=>`<button class="choice item" data-item="${i.type}">${icon(i.type)}${i.name}<span class="spacer"></span><strong>${i.band} 带 · ${mm(i.width)} mm</strong>${icon('info')}</button>`).join('');
   }else{
@@ -298,8 +376,8 @@ function render(){
         <span class="spacer"></span><strong>${mm(s?.length??b.length)} mm</strong><span class="tick">${s?symbol('check'):''}</span></button>`;
     }).join('');
   }
-  $('warnings').innerHTML=(p?.warnings||[]).map(esc).join('<br>');
-  updateFridge();
+  $('warnings').innerHTML=[...new Set([...(p?.warnings||[]),...(v.warnings||[])])].map(esc).join('<br>');
+  updateActions();
   controls();
   $('scroll').scrollTop=0;
   if(v.showUser) $('scroll').scrollTop=$('overview').offsetHeight+9;
@@ -308,18 +386,23 @@ function render(){
 async function ask(stage,text,showUser=false){
   if(busy||!room||!text.trim())return;
   const provider=$('provider').value;
-  if(!config.configured)return status('请先在服务端配置模型密钥。','error');
-  if(!config.providers?.[provider])return status(routeLabel(provider)+' 不可用，请在输入框下方切换模型或线路。','error');
+  // A corner check may finish locally when there is no feasible junction.
+  if(stage!=='corners'){
+    if(!config.configured)return status('请先在服务端配置模型密钥。','error');
+    if(!config.providers?.[provider])return status(routeLabel(provider)+' 不可用，请在输入框下方切换模型或线路。','error');
+  }
   const start=Date.now();
   busy=true; controls();
   const current=decision(plan());
   const waiting=()=>{
-    status(`${routeLabel(provider)} · ${stage==='bands'?'生成布置带':stage==='services'?'布置管线':'摆放设备'}中 · ${Math.floor((Date.now()-start)/1000)} 秒`,'busy');
+    const label=stage==='corners'&&!config.providers?.[provider]?'几何校验':routeLabel(provider);
+    status(`${label} · ${stageLabels[stage]}中 · ${Math.floor((Date.now()-start)/1000)} 秒`,'busy');
   };
   waiting(); poll=setInterval(waiting,1000);
   try{
     const data=await api('agent',{token,stage,provider,fridgeMode,feedback:text,...current,history:messages()});
     if(stage==='services')$('services').checked=true;
+    if(stage==='corners')$('corners').checked=true;
     if($('prompt').value.trim()===text.trim())$('prompt').value='';
     store({...data,user:text,showUser});
   }catch(e){
@@ -352,20 +435,34 @@ function place(){
   ask('items',text||request,!!text);
 }
 $('step1').onclick=()=>manual(decision(plan()).bands,'返回布置带选择');
-$('step2').onclick=()=>{
-  if(!hasServices())return place();
-  // The prior device version remains available. Revising it invalidates the old pipe routes.
+function previousStage(services){
+  // Restore the preceding valid decision without an API call. A subsequent
+  // edit will discard the dependent cabinets (and pipes if devices changed).
   for(let i=cursor-1;i>=0;i--){
     const p=versions[i].plan;
-    if(p?.items.length&&!p.services)return selectVersion(i);
+    if(!p?.items.length||Array.isArray(p.cornerCabinets))continue;
+    if(Array.isArray(p.services)===services)return selectVersion(i);
   }
-};
+  // A saved example may only contain the final version.
+  const {bands,items,shape,services:parts,serviceChoices}=plan();
+  const base={bands,items,shape,warnings:[]};
+  if(services)Object.assign(base,{services:parts,serviceChoices});
+  const user=services?'返回管线布局':'返回设备布局';
+  store({source:'manual',summary:now().summary,user,plan:base,reason:services?
+    '已保留设备和管线位置。调整管线后可重新布置转角矮柜。':'已保留设备位置，调整后可重新布置管线。'});
+}
+$('step2').onclick=()=>hasServices()?previousStage(false):place();
 function placeServices(){
   const text=$('prompt').value.trim();
   ask('services',text||servicePrompt,!!text);
 }
-$('step3').onclick=placeServices;
-$('rearrange').onclick=place;
+function placeCorners(){
+  const text=$('prompt').value.trim();
+  ask('corners',text||cornerPrompt,!!text);
+}
+$('step3').onclick=()=>hasCorners()?previousStage(true):placeServices();
+$('step4').onclick=placeCorners;
+$('rearrange').onclick=()=>hasCorners()?previousStage(true):hasServices()?placeServices():place();
 function generate(){
   const text=$('prompt').value.trim();
   ask('bands',text||first,!!text);
@@ -374,6 +471,7 @@ $('generate').onclick=generate;
 $('next').onclick=()=>{
   if(!plan())return generate();
   if(!hasItems()||modeChanged())return place();
+  if(hasServices())return placeCorners();
   placeServices();
 };
 $('suggest').onclick=e=>{
@@ -388,7 +486,7 @@ $('prompt').onkeydown=e=>{
 };
 $('form').onsubmit=e=>{
   e.preventDefault();
-  ask(hasServices()?'services':hasItems()?'items':'bands',$('prompt').value.trim(),true);
+  ask(currentStage(),$('prompt').value.trim(),true);
 };
 $('undo').onclick=()=>selectVersion(cursor-1);
 $('redo').onclick=()=>selectVersion(cursor+1);
@@ -410,7 +508,7 @@ $('modal').onclick=e=>{if(e.target===$('modal'))$('modal').close()};
 $('model').onclick=()=>{
   if(!config)return;
   const provider=$('provider').value;
-  const trace=now()?.trace;
+  const trace=now()?.source==='geometry'?null:now()?.trace;
   const attempts=trace?.attempts||[];
   const available=Object.keys(routeNames).filter(key=>config.providers?.[key]);
   const upcoming=details([
@@ -432,6 +530,7 @@ $('model').onclick=()=>{
   modal('模型与调用信息','<h3>下一轮请求</h3>'+upcoming+
     '<h3>当前版本'+(now()?' · V'+(cursor+1):'')+'</h3>'+recorded+
     (now()?.source==='example'?'<p>此版本使用已保存的 DeepSeek 示例，载入时无需调用模型。</p>':'')+
+    (now()?.source==='geometry'?'<p>此版本由本地几何校验生成，本轮未调用模型。</p>':'')+
     '<p>发起 AI 布局或提交反馈时，厨房几何摘要、设备尺寸和近期对话会发送至所选接口。更换模型会保留这些上下文。请求失败时不会自动切换线路，调用按服务商计费。</p>');
 };
 $('info').onclick=()=>{
@@ -445,7 +544,11 @@ $('info').onclick=()=>{
     ['布置带深度',room.bands[0]?.depth?room.bands[0].depth+' mm':'无可用墙段'],
     ['已定位管线',room.utilities.map(u=>u.name).join('、')||'未提供实测坐标'],
     ['仅有标签',services.join('、')||'无'],
-    ...Object.entries(room.preferences).map(([k,v])=>[{sink:'水槽',cooktop:'灶台',fridge:'冰箱'}[k],v.width&&v.depth?size(v.width,v.depth):'未提供完整尺寸'])
+    ...Object.entries({sink:'水槽',cooktop:'灶台',fridge:'冰箱',corner:'转角矮柜'}).filter(([k])=>room.preferences[k])
+      .map(([k,label])=>{
+        const v=room.preferences[k];
+        return [label,v.width&&v.depth?size(v.width,v.depth):'未提供完整尺寸'];
+      })
   ])+'<p>尺寸按厨房地面轮廓计算。图面向右为 +x，向上为 +z，门洞向内预留 800 mm。</p><div class="note">本图用于布局讨论。未定位的烟道、给排水、燃气和设备安装条件需现场核对。</div>');
 };
 function itemInfo(id) {
@@ -462,11 +565,12 @@ function serviceInfo(key) {
   const measured=s.fixed!==false;
   const route=s.route||[];
   const rows=[
-    ['来源',measured?'原图已有点位 · 位置锁定':sourceName(now())+' 建议点位'],
+    ['来源',measured?'原图已有点位 · 位置锁定':hasCorners()?'沿用上一步的管线布局':sourceName(now())+' 建议点位'],
     ['位置',s.location||'原图位置'],
     ['中心坐标',`x = ${mm(s.point[0])} mm，z = ${mm(s.point[1])} mm`]
   ];
   if(s.zone)rows.push(['布置区域',serviceZone(s)]);
+  if(s.zone==='recess')rows.push(['所在空间',key==='flue'?'厨房轮廓外的凹口，室内不再放烟道':'厨房轮廓外的凹口']);
   if(s.polygon?.length&&s.width&&s.depth) rows.push(['平面占位',size(s.width,s.depth)]);
   if(Number.isFinite(s.cooktopGap))rows.push(['距灶台边缘','约 '+mm(s.cooktopGap)+' mm']);
   if(key==='waste'){
@@ -478,22 +582,58 @@ function serviceInfo(key) {
   }
   modal(serviceNames[key],details(rows)+'<p>建议点位按平面占位绘制，实际管径、设备安装条件和管线走向需现场核实。</p>');
 }
+function cornerInfo(id){
+  const c=plan()?.cornerCabinets?.find(item=>item.id===id);
+  if(!c)return;
+  const rows=[
+    ['相交布置带',c.bandIds.join(' × ')+(c.partial?' · 局部交叠':'')],
+    ['交叠尺寸',c.junctionSize.map(v=>Number(v.toFixed(2))).join(' × ')+' mm'],
+    ['柜体所在侧',c.band+' 带 · '+(c.panel==='left'?'左封板':'右封板')],
+    ['宽 × 深 × 高',[c.width,c.depth,c.height].map(mm).join(' × ')+' mm'],
+    ['封板宽度',Number(c.panelWidth.toFixed(2))+' mm'],
+    ...(c.mergedWith?[['合并前净伸出',c.extensionBeforeMerge+' mm（不足 300 mm）']]:[]),
+    [c.mergedWith?'合并后净开口':'净伸出',opening(c)+' mm'],
+    ['柜体形式',c.mergedWith?'与'+mergeName(c.mergedWith)+'合并':'独立转角矮柜'],
+    ...(c.bimcode?[['BIM 编码',c.bimcode]]:[])
+  ];
+  const reserved=c.reservedServices?.length?`<div class="note">请在封板区为${esc(c.reservedServices.join('、'))}预留空间。</div>`:'';
+  modal(c.id+' · '+c.name,details(rows)+
+    '<p>站在厨房内面向柜门判断左右。棕色标示封板，绿色标示柜门。</p>'+reserved);
+}
 $('choices').onclick=e=>{
   const b=e.target.closest('button'); if(!b)return;
+  if(b.dataset.corner)return cornerInfo(b.dataset.corner);
   if(b.dataset.service)return serviceInfo(b.dataset.service);
   b.dataset.item?itemInfo(b.dataset.item):toggle(b.dataset.band);
 };
 $('history').onclick=()=>{
   modal('版本记录','<p>点击版本可恢复对应图纸。继续修改会从该版本重新生成。</p>'+
     versions.map((v,i)=>`<button data-index="${i}" class="record ${i===cursor?'active':''}">
-      V${i+1}　${v.plan?.services?'管线示意':v.plan?.items.length?'设备布局':esc(v.plan?.shape||'未选墙面')} · ${esc(sourceName(v))}${v.trace?.provider?' · '+esc(routeNames[v.trace.provider]):''}${i===cursor?'　当前版本':''}
+      V${i+1}　${v.plan?.cornerCabinets?'转角矮柜':v.plan?.services?'管线示意':v.plan?.items.length?'设备布局':esc(v.plan?.shape||'未选墙面')} · ${esc(sourceName(v))}${v.trace?.provider?' · '+esc(routeNames[v.trace.provider]):''}${i===cursor?'　当前版本':''}
       <span>${esc(v.user||'载入户型')}</span><em>${esc(v.reason)}</em></button>`).reverse().join(''));
   all('[data-index]').forEach(el=>el.onclick=()=>selectVersion(Number(el.dataset.index)));
 };
+const cornerExamples=[
+  {code:'3459cd39',number:570,title:'570 左上小阴角'},
+  {code:'df37bb68',number:620,title:'620 左下小阴角'},
+  {code:'double-recess',title:'双阴角 · 整墙门洞'}
+];
+function sampleByCode(code){
+  if(!code)return;
+  const example=cornerExamples.find(s=>s.code===code);
+  if(example&&!example.number)return {id:code,title:example.title,name:code+'.json',group:'合成测试户型'};
+  const match=samples.find(s=>s.id===code||s.name.toLowerCase().includes(code));
+  if(!match&&example)return samples.find(s=>s.group==='all1'&&s.name===`InGeminiData_${example.number}.json`);
+  return match;
+}
 $('switch').onclick=()=>{
+  const cornerLinks=cornerExamples.filter(e=>sampleByCode(e.code)).map(e=>
+    `<a href="?sample=${e.code}&amp;view=corners" target="_blank" rel="noopener" title="在新标签页查看转角矮柜">${e.title} ↗</a>`).join('');
   modal('切换厨房户型',`<div class="search"><input id="filter" placeholder="搜索文件名、尺寸或面积" aria-label="搜索户型"><select id="batch" aria-label="批次"><option value="">所有批次</option>${
     [...new Set(samples.map(x=>x.group))].map(g=>`<option>${esc(g)}</option>`).join('')
-  }</select></div><small id="found"></small><div class="results" id="results"></div>
+  }</select></div><div class="sample-links"><small id="found"></small>
+    ${cornerLinks}</div>
+    <div class="results" id="results"></div>
     <p>切换户型会开启新会话，请先导出需要保留的方案。</p>`);
   function filter(){
     const q=$('filter').value.trim().toLowerCase();
@@ -532,13 +672,35 @@ document.addEventListener('click',e=>{
 });
 $('layerMenu').onclick=e=>e.stopPropagation();
 $('layerMenu').onchange=paint;
-for(const id of ['flat','iso']) $(id).onclick=()=>{
+function setProjection(id){
   view.iso=id==='iso';
+  $('planLegend').hidden=view.iso;
+  $('cameraTools').hidden=!view.iso;
   for(const k of ['flat','iso']){
     $(k).setAttribute('aria-pressed',id===k);
     $(k).classList.toggle('active',id===k);
   }
   fit();
+}
+for(const id of ['flat','iso']) $(id).onclick=()=>setProjection(id);
+function resetView(){
+  Object.assign(view,homeView);
+  fit();
+}
+function turn(dx,dy){
+  Object.assign(view,orbit(view.azimuth-dx,view.elevation+dy));
+  paint();
+}
+$('homeView').onclick=resetView;
+$('turnLeft').onclick=()=>turn(-45,0);
+$('turnRight').onclick=()=>turn(45,0);
+canvas.onkeydown=e=>{
+  if(!view.iso||e.altKey||e.ctrlKey||e.metaKey)return;
+  const delta={ArrowLeft:[-10,0],ArrowRight:[10,0],ArrowUp:[0,5],ArrowDown:[0,-5]}[e.key];
+  if(delta)turn(...delta);
+  else if(e.key==='Home')resetView();
+  else return;
+  e.preventDefault();
 };
 function scaleBy(factor,dx=0,dy=0) {
   const z=Math.min(4,Math.max(.45,view.zoom*factor));
@@ -555,57 +717,91 @@ canvas.addEventListener('wheel',e=>{
   const r=canvas.getBoundingClientRect();
   scaleBy(e.deltaY<0?1.1:1/1.1,e.clientX-r.left-r.width/2,e.clientY-r.top-r.height/2);
 },{passive:false});
-let drag=null;
-function highlight(id) {
+let drag=null, frame=0;
+function queuePaint(){
+  if(!frame)frame=requestAnimationFrame(()=>{frame=0;paint()});
+}
+function highlight(id,attr='band') {
   all('.highlight').forEach(el=>el.classList.remove('highlight'));
   all('.selected-hover').forEach(el=>el.classList.remove('selected-hover'));
   if(!id)return;
-  all('[data-band]').forEach(el=>{
-    if(el.dataset.band===id)el.classList.add(el.closest('#choices')?'selected-hover':'highlight');
+  all('[data-'+attr+']').forEach(el=>{
+    if(el.dataset[attr]===id)el.classList.add(el.closest('#choices')?'selected-hover':'highlight');
   });
 }
-$('choices').onpointerover=e=>highlight(e.target.closest('[data-band]')?.dataset.band);
+function markTarget(target){
+  const corner=target.closest('[data-corner]')?.dataset.corner;
+  if(corner)return highlight(corner,'corner');
+  highlight(target.closest('[data-band]')?.dataset.band);
+}
+$('choices').onpointerover=e=>markTarget(e.target);
 $('choices').onpointerleave=()=>highlight();
 canvas.onpointerdown=e=>{
-  if(e.button!==0||!room)return;
-  drag={x:e.clientX,y:e.clientY,sx:view.x,sy:view.y,
+  if(drag||!room||(e.button!==0&&!(view.iso&&e.button===1)))return;
+  if(e.button===1)e.preventDefault();
+  drag={id:e.pointerId,x:e.clientX,y:e.clientY,sx:view.x,sy:view.y,
+    rotate:view.iso&&!e.shiftKey&&e.button===0,azimuth:view.azimuth,elevation:view.elevation,
+    sensitivity:180/Math.min(540,Math.max(260,canvas.clientWidth*.75)),
     service:e.target.closest('[data-service]')?.dataset.service,
+    corner:e.target.closest('[data-corner]')?.dataset.corner,
     band:e.target.closest('[data-band]')?.dataset.band,item:e.target.closest('[data-item]')?.dataset.item};
   canvas.setPointerCapture(e.pointerId);
   $('hover').hidden=true;
 };
 canvas.onpointermove=e=>{
   if(drag) {
+    if(e.pointerId!==drag.id)return;
     const dx=e.clientX-drag.x, dy=e.clientY-drag.y;
     if(drag.moved||Math.hypot(dx,dy)>4){
       drag.moved=true;
       canvas.classList.add('dragging');
-      view.x=drag.sx+dx; view.y=drag.sy+dy; paint();
+      if(drag.rotate){
+        Object.assign(view,orbit(drag.azimuth-dx*drag.sensitivity,drag.elevation+dy*drag.sensitivity*.65));
+      }else{
+        view.x=drag.sx+dx; view.y=drag.sy+dy;
+      }
+      queuePaint();
     }
     return;
   }
-  const id=e.target.closest('[data-band]')?.dataset.band;
-  const original=room?.bands.find(b=>b.id===id);
-  highlight(id); $('hover').hidden=true;
-  if(!original||e.pointerType==='touch'||hasItems())return;
-  const chosen=plan()?.bands.find(b=>b.id===id);
+  markTarget(e.target);
+  $('hover').hidden=true;
+  if(e.pointerType==='touch')return;
+  const cId=e.target.closest('[data-corner]')?.dataset.corner;
+  const cabinet=plan()?.cornerCabinets?.find(c=>c.id===cId);
   const r=canvas.getBoundingClientRect();
   const el=$('hover');
-  el.textContent=`${id} 带 · ${size(chosen?.length??original.length,original.depth)} · 点击${chosen?'取消':'选用'}`;
+  if(cabinet){
+    el.textContent=`${cabinet.id} · ${cabinet.name} · 净开口 ${opening(cabinet)} mm`;
+  }else{
+    const id=e.target.closest('[data-band]')?.dataset.band;
+    const original=room?.bands.find(b=>b.id===id);
+    if(!original||hasItems())return;
+    const chosen=plan()?.bands.find(b=>b.id===id);
+    el.textContent=`${id} 带 · ${size(chosen?.length??original.length,original.depth)} · 点击${chosen?'取消':'选用'}`;
+  }
   el.hidden=false;
-  el.style.left=Math.min(e.clientX-r.left+13,r.width-el.offsetWidth-8)+'px';
+  el.style.left=Math.max(8,Math.min(e.clientX-r.left+13,r.width-el.offsetWidth-8))+'px';
   el.style.top=Math.max(8,e.clientY-r.top-45)+'px';
 };
 canvas.onpointerleave=()=>{highlight();$('hover').hidden=true};
-canvas.onpointerup=()=>{
-  if(drag&&!drag.moved){
-    if(drag.service)serviceInfo(drag.service);
-    else if(drag.item)itemInfo(drag.item);
-    else if(drag.band)toggle(drag.band);
+function endDrag(e){
+  if(!drag||e.pointerId!==drag.id)return;
+  const target=drag;
+  drag=null;
+  canvas.classList.remove('dragging');
+  if(target.moved){
+    cancelAnimationFrame(frame);
+    frame=0;
+    paint();
+  }else if(e.type==='pointerup'&&e.button===0){
+    if(target.service)serviceInfo(target.service);
+    else if(target.corner)cornerInfo(target.corner);
+    else if(target.item)itemInfo(target.item);
+    else if(target.band)toggle(target.band);
   }
-  drag=null; canvas.classList.remove('dragging');
-};
-canvas.onpointercancel=()=>{drag=null;canvas.classList.remove('dragging')};
+}
+canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=endDrag;
 
 function download(blob,ext){
   const url=URL.createObjectURL(blob), a=document.createElement('a');
@@ -642,9 +838,10 @@ async function init(){
     samples=config.samples.map((s,i)=>({...s,title:`示例厨房 ${String(i+1).padStart(3,'0')}`}));
     const params=new URLSearchParams(location.search);
     const code=params.get('sample')?.toLowerCase();
-    const target=code&&samples.find(s=>s.id===code||s.name.toLowerCase().includes(code));
+    const target=sampleByCode(code);
     const stage=params.get('view');
-    await load(target||samples[0],0,!!target&&(stage==='services'?'services':stage==='items'));
+    if(params.get('iso')==='1')setProjection('iso');
+    await load(target||samples[0],0,!!target&&(['corners','services'].includes(stage)?stage:stage==='items'));
   }catch{
     $('loading').textContent='无法读取厨房目录，请检查本地服务后刷新。';
   }

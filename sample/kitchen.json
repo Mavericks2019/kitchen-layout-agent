@@ -202,6 +202,16 @@
       ]
     },
     {
+      "category_type": "corner_base_cabinet",
+      "baseData": {
+        "wide": 980,
+        "depth": 580,
+        "height": 780,
+        "minWide": 880,
+        "maxWide": 1800
+      }
+    },
+    {
       "category_name": "砌筑包管",
       "category_type": "masonry_pipe"
     },

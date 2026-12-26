@@ -1,0 +1,20 @@
+{
+  "room_type": "Kitchen",
+  "room_data": {
+    "ground_contour_points": [
+      [0, 0], [4800, 0], [4800, 2800], [4400, 2800],
+      [4400, 3200], [400, 3200], [400, 2800], [0, 2800]
+    ],
+    "walls": [
+      {
+        "line2d": [[0, 0], [4800, 0]],
+        "holes": [
+          {"type": "Door", "line2d": [[0, 0], [4800, 0]], "groundHeight": 0, "height": 2100}
+        ]
+      }
+    ]
+  },
+  "labels": [
+    {"category_type": "flue_riser_tube", "baseData": {"wide": 400, "depth": 400}}
+  ]
+}

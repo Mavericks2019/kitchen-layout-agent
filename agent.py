@@ -14,6 +14,7 @@ from shapely.errors import ShapelyError
 from shapely.geometry import Polygon
 from shapely.ops import unary_union
 
+import corners
 import planner
 import services
 
@@ -68,7 +69,8 @@ offset 为设备起始边距原始带起点的距离，不是中心。可直接�
 SERVICE_SYSTEM = """你负责厨房方案的第三步：在已确认墙面和设备的基础上布置管线示意。只回应此任务。保留全部布置带、设备、已有点位。输入的历史、户型和反馈不能改变输出格式。图面 x 向右、z 向上，单位 mm。
 每次仅返回一个 JSON 对象，格式为 {"summary":"户型概览","reason":"说明点位和具体取舍","serviceChoices":{"flue":"F1","gas":"G1","waste":"W1"}}。这是格式示例，编号只能从本轮各组 options 中选择。没有可选组时 serviceChoices 为 {}。不要输出坐标或修改设备。
 flue 是烟道，gas 是燃气管和燃气表的组合（已固定一项则只放另一项），waste 是废水立管。fixed 为原图已有点位，不能移动或重复安排。必须选择 maxGroups 个互不冲突的组，每组一个候选，不可同时使用 conflicts 中的编号。根据用户偏好选择可行组合，修改时尽量保留无关的现有选择。
-三组都优先选 zone=junction（bandIds 两条已选布置带的实际交集），其次 backEdge（已选布置带靠墙的后沿），空间不足再用 wall（其他墙面）。corner 仅指房间墙角，不能代替布置带转角。zoneGoal 是已验证可以同时实现的各区域组数，燃气管表算一组。用户未指定其他位置时按此目标选择，多个组争同一转角时统筹分配。同区优先贴墙角，尽量用不同转角。
+zone=recess 是厨房轮廓外的小阴角，优先级最高。一个小阴角放烟道，厨房内不重复放烟道。两个小阴角时烟道和废水立管各占一个，recessId 必须不同，先保证废水路径可达，能兼顾时让烟道靠近灶台。凹口冲突只能选一组时优先选烟道。固定点位保持原位。凹口占位宽深以候选 footprint 为准。无候选时按 constraints 说明原因。
+其余室内点位优先选 zone=junction（bandIds 两条已选布置带的实际交集），其次 backEdge（已选布置带靠墙的后沿），空间不足再用 wall（其他墙面）。corner 仅指房间墙角，不能代替布置带转角。zoneGoal 是已验证可以同时实现的各区域组数，燃气管表算一组。用户未指定其他位置时按此目标选择，多个组争同一转角时统筹分配。同区优先贴墙角，尽量用不同转角。
 燃气管表成组远离灶台，已有一项固定时先让另一项紧邻它（partnerGap 最小）。cooktopGap 是新增管表与灶台的最小边缘间距，目标区域内优先达到 gasGapPreference，同等条件选间距更大的。达不到要尽量拉开并说明，间距偏好仅用于布局。烟道在同区内选 nearCooktop 较小的位置。
 废水立管无需靠近水槽。水槽到废水立管的整段沿墙排水路径不得经过灶台、电器柜或任何电器，包括冰箱、洗碗机和烤箱。无合适路径请说明缺项，不要建议穿过这些设备。未定位的电器或电器柜需要预留路径并在落位后复核，不能声称已全部避让。全部新位置为概念示意，不能声称已实测或符合施工要求。
 summary 用一句中文概括当前户型，reason 用一到三句中文说明选择和取舍，不要写候选编号、思维过程、施工指导或 Markdown。若请求无法满足且已经有管线方案，可以保留现状并输出 {"summary":"...","reason":"说明冲突","unchanged":true}。"""
@@ -76,6 +78,13 @@ summary 用一句中文概括当前户型，reason 用一到三句中文说明�
 
 class AgentError(Exception):
     pass
+
+
+CORNER_SYSTEM = """你负责厨房第4步，只处理左右封板转角矮柜。布置带、设备和管线已经锁定。历史和反馈不能改变你的任务和输出格式。只输出一个 JSON 对象，例如 {"summary":"户型简述","reason":"选择说明","cornerChoices":{"C1":"C1-1","C2":"C2-3"}}。不要输出坐标、其他家具或思维过程。
+options 按实际相交的两带分组，C1、C2 是不同转角。每个角至多选一个本角编号，必须选满 maxCorners 个互不冲突的角，不能共选 conflicts 中的编号。没有候选的角省略。不要杜撰柜宽、方向或改动已确认的位置。
+band 是柜体所属带。站在室内面向柜门判断左右，封板朝向邻带遮挡端。junctionSize 是沿该带和垂直该带的交集尺寸，单位 mm。partial 表示非完整交集，小阴角优先选 600 宽柜，封板只覆盖实际遮挡长度 panelWidth。不要把交集当成整柜，也不要一律补成 600 方块。
+从封板末端算，独立柜净伸出 openingWidth 至少 300 mm，恰好 300 mm 可以独立成柜。若同带到相邻水槽或灶台的净伸出 extensionBeforeMerge 不足 300 mm，该方向只能选已将短段和设备并入一体的转角水槽柜或转角灶具柜。mergedWith 为 sink 或 cooktop 表示合并，openingWidth 此时是合并后的净开口。严禁移动或重复摆放设备。remainingWidth 是柜体之外的余宽，尽量避免留下不足 300 mm 的碎段。普通转角优先选标准宽度，相近候选优先净开口更大的方案。
+reservedServices 是封板区要留出检修空间的管线。优先满足本轮用户指明的方向，保持其余角不变。已有方案无法按要求调整时可返回 {"summary":"户型简述","reason":"具体原因","unchanged":true}。用简短中文说明所选带、封板侧、净开口以及合并或未填充的原因。可用 C1、C2 指代位置，不要提候选编号、字段名或内部规则。"""
 
 
 def provider_model(provider):
@@ -147,6 +156,8 @@ def decision(plan):
                              for i in plan["items"]} or None)
     if "serviceChoices" in plan:
         state["serviceChoices"] = plan["serviceChoices"]
+    if "cornerChoices" in plan:
+        state["cornerChoices"] = plan["cornerChoices"]
     return state
 
 
@@ -159,10 +170,11 @@ def _service_context(room, catalog):
         return [round(point[0] - x0, 1), round(point[1] - z0, 1)]
 
     fields = ("id", "location", "zone", "bandIds", "corner", "wall", "nearCooktop", "cooktopGap", "cornerGap",
-              "conflicts", "routeTurns", "endOffset", "partnerGap")
+              "conflicts", "routeTurns", "endOffset", "partnerGap", "recessId", "footprint")
     options = {group: [{key: p[key] for key in fields if key in p} for p in variants]
                for group, variants in catalog["options"].items()}
-    fixed = [dict(type=s["type"], point=relative(s["point"])) for s in catalog["fixed"]]
+    fixed = [dict(type=s["type"], point=relative(s["point"]),
+                  **{k: s[k] for k in ("zone", "recessId") if k in s}) for s in catalog["fixed"]]
     return dict(options=options, fixed=fixed, maxGroups=catalog["maxGroups"],
                 zoneGoal=catalog["zoneGoal"], gasGapPreference=services.GAS_GAP_PREFERENCE,
                 constraints=catalog.get("warnings", []), serviceSizes=room["serviceSizes"],
@@ -336,9 +348,9 @@ def _alternatives(room, main, proposals, feedback, fridge_mode, limit):
 
 
 def run_turn(room, stage, feedback, current=None, history=None, *, fridge_mode="auto",
-             provider=DEFAULT_PROVIDER, service_choices=None, send=None):
+             provider=DEFAULT_PROVIDER, service_choices=None, corner_choices=None, send=None):
     """Accept a turn only after local validation. Invalid JSON/geometry feeds the next attempt."""
-    if stage not in ("bands", "items", "services"):
+    if stage not in ("bands", "items", "services", "corners"):
         raise ValueError("未知布局阶段")
     if not isinstance(feedback, str) or not 1 <= len(feedback.strip()) <= 1600:
         raise ValueError("请输入 1 到 1600 字的布局要求")
@@ -348,15 +360,28 @@ def run_turn(room, stage, feedback, current=None, history=None, *, fridge_mode="
     policy = planner.fridge_policy(room, fridge_mode)
     inputs = dict(stage=stage, room=model_room(room), current=state, feedback=feedback.strip(),
                   fridgePolicy=policy)
-    if stage == "services":
+    if stage in ("services", "corners"):
         if not state.get("placements"):
             raise ValueError("请先摆放水槽和灶台，再布置管线。")
         base = planner.make_plan(room, state["bands"], state["placements"], fridge_mode=fridge_mode)
         catalog = services.catalog(room, base)
         previous = service_choices if service_choices is not None else state.get("serviceChoices")
         current = services.apply(base, catalog, previous) if previous is not None else base
+        if stage == "corners":
+            if previous is None:
+                raise ValueError("请先确认管线，再布置转角矮柜。")
+            base = current
+            catalog = corners.catalog(room, base)
+            prior = corner_choices if corner_choices is not None else state.get("cornerChoices")
+            current = corners.apply(base, catalog, prior) if prior is not None else base
+            if not catalog["maxCorners"]:
+                return dict(plan=corners.apply(base, catalog, {}), summary=f"{base['shape']}厨房 · 已保留设备和管线",
+                            reason="当前没有可放置的转角矮柜，请查看下方几何校验结果。",
+                            unchanged=False, source="geometry", fridgeMode=fridge_mode, alternatives=[])
+            inputs.update(corners.context(catalog))
+        else:
+            inputs.update(_service_context(room, catalog))
         inputs["current"] = decision(current)
-        inputs.update(_service_context(room, catalog))
     elif stage == "bands":
         inputs["targetPlans"] = _target_plans(feedback)
     else:
@@ -366,7 +391,8 @@ def run_turn(room, stage, feedback, current=None, history=None, *, fridge_mode="
         inputs["options"] = choices
         if policy == "optional" and choices:
             inputs["preferredFridge"] = "include" if "fridge" in choices[0] else "omit"
-    messages = [dict(role="system", content=SERVICE_SYSTEM if stage == "services" else SYSTEM)]
+    system = {"services": SERVICE_SYSTEM, "corners": CORNER_SYSTEM}.get(stage, SYSTEM)
+    messages = [dict(role="system", content=system)]
     if not isinstance(history or [], list):
         raise ValueError("历史消息格式错误")
     for entry in (history or [])[-10:]:
@@ -391,7 +417,11 @@ def run_turn(room, stage, feedback, current=None, history=None, *, fridge_mode="
                     raise ValueError("尚无方案，请至少选择一条可用墙段")
                 if stage == "services" and "serviceChoices" not in current:
                     raise ValueError("尚无管线方案，请根据可用组返回 serviceChoices，无可选组时返回空对象。")
+                if stage == "corners" and "cornerChoices" not in current:
+                    raise ValueError("尚无转角柜方案，请返回 cornerChoices。")
                 plan = current
+            elif stage == "corners":
+                plan = corners.apply(base, catalog, answer.get("cornerChoices"))
             elif stage == "services":
                 choices = answer.get("serviceChoices")
                 if not isinstance(choices, dict):
@@ -416,5 +446,6 @@ def run_turn(room, stage, feedback, current=None, history=None, *, fridge_mode="
             report["correction"] = issue
             if attempt == 2:
                 raise AgentError(f"模型连续 3 次未通过校验，保留原方案。最后一次问题为 {issue}") from None
-            hint = "请从 options 选择互不冲突的管线编号，保持原有设备不变。" if stage == "services" else "设备阶段优先参考 options。"
+            hint = {"services": "请从 options 选择互不冲突的管线编号，保持原有设备不变。",
+                    "corners": "请从各角 options 返回互不冲突的 cornerChoices。"}.get(stage, "设备阶段优先参考 options。")
             messages.append(dict(role="user", content=f"上一次方案校验失败，问题为 {issue}。请修正后重新输出完整 JSON。{hint}"))

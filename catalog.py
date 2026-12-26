@@ -79,6 +79,9 @@ def samples() -> list[dict]:
 
 def load_sample(sample_id: str) -> dict:
     """Load the original input by a known ID, never by a user-supplied path."""
+    # Synthetic examples stay outside the numbered source batches.
+    if sample_id == "double-recess":
+        return _read(BUNDLED.with_name("double-recess.json"), BUNDLED.parent)
     root = _root()
     _, paths = _index(root)
     if not isinstance(sample_id, str) or sample_id not in paths:
